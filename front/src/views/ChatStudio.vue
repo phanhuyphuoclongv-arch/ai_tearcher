@@ -45,7 +45,7 @@
                 <span class="feature-desc">识别/分析/OCR</span>
               </div>
               <div class="feature-card" @click="showUploadDialog('code')">
-                <el-icon class="feature-icon"><Code /></el-icon>
+                <el-icon class="feature-icon"><Monitor /></el-icon>
                 <span class="feature-title">代码分析</span>
                 <span class="feature-desc">审查/解释/优化</span>
               </div>
@@ -470,7 +470,7 @@ import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  ChatDotRound, RefreshRight, Cpu, User, Document, Picture, Code, DataAnalysis,
+  ChatDotRound, RefreshRight, Cpu, User, Document, Picture, Monitor, DataAnalysis,
   ArrowDown, ArrowUp, CopyDocument, Close, FolderAdd, Microphone, MagicStick,
   Promotion, DArrowRight, DArrowLeft, Headset, Share, Postcard, EditPen,
   Tickets, Search, Loading, Upload, Download
@@ -1042,7 +1042,7 @@ const getFileIcon = (type) => {
   if (type.includes('word') || type.includes('doc')) return 'Document'
   if (type.includes('excel') || type.includes('sheet') || type.includes('csv')) return 'DataAnalysis'
   if (type.includes('image')) return 'Picture'
-  if (type.includes('json') || type.includes('javascript') || type.includes('python')) return 'Code'
+  if (type.includes('json') || type.includes('javascript') || type.includes('python')) return 'Monitor'
   return 'Document'
 }
 
