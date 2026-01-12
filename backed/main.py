@@ -1,0 +1,69 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from config import settings
+from routers import auth, chat, knowledge, course, question, user_management, study, blog, podcast, roleplay, discover, concept_map, multimodal, agent, socratic, evaluation
+
+app = FastAPI(
+    title="AI智能助教系统 (Agentic RAG)",
+    description="基于大模型的智能助教平台API - 增强RAG + Agent工作流",
+    version="2.0.0"
+)
+
+# 配置CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 注册路由
+app.include_router(auth.router, prefix=settings.API_PREFIX)
+app.include_router(chat.router, prefix=settings.API_PREFIX)
+app.include_router(knowledge.router, prefix=settings.API_PREFIX)
+app.include_router(course.router, prefix=settings.API_PREFIX)
+app.include_router(question.router, prefix=settings.API_PREFIX)
+app.include_router(user_management.router, prefix=settings.API_PREFIX)
+app.include_router(study.router, prefix=settings.API_PREFIX)  # 新增学习工作流
+app.include_router(blog.router, prefix=settings.API_PREFIX)  # 博客生成功能
+app.include_router(podcast.router, prefix=settings.API_PREFIX)  # 播客生成功能
+app.include_router(roleplay.router, prefix=settings.API_PREFIX)  # 角色扮演学习功能
+app.include_router(discover.router, prefix=settings.API_PREFIX)  # 资料发现功能
+app.include_router(concept_map.router, prefix=settings.API_PREFIX)  # 概念地图功能
+app.include_router(multimodal.router, prefix=settings.API_PREFIX)  # 多模态功能（看图说话）
+app.include_router(agent.router, prefix=settings.API_PREFIX)  # Multi-Agent协作系统
+app.include_router(socratic.router, prefix=settings.API_PREFIX)  # 苏格拉底式追问教学
+app.include_router(evaluation.router, prefix=settings.API_PREFIX)  # RAG评测体系
+
+
+@app.get("/")
+async def root():
+    return {
+        "message": "AI智能助教系统API (Agentic RAG)",
+        "version": "2.0.0",
+        "features": {
+            "enhanced_rag": getattr(settings, 'ENABLE_ENHANCED_RAG', True),
+            "agent_workflow": getattr(settings, 'ENABLE_AGENT_WORKFLOW', True),
+            "blog_generation": getattr(settings, 'BLOG_ENABLED', True),
+            "podcast_generation": getattr(settings, 'PODCAST_ENABLED', True),
+            "roleplay_learning": getattr(settings, 'ROLEPLAY_ENABLED', True)
+        },
+        "docs": "/docs"
+    }
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy"}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        log_level="info"
+    )

@@ -1,0 +1,21 @@
+{
+  "timestamp": "20260111_155436",
+  "experiments": {
+    "enhanced_rag": {
+      "config_name": "enhanced_rag",
+      "config_display_name": "Enhanced RAG (with Rerank)",
+      "total_cases": 34,
+      "successful_cases": 0,
+      "success_rate": 0.0,
+      "citation_rate": 0.0,
+      "rag_used_rate": 0.0,
+      "avg_hit_score": 0.0,
+      "avg_faithfulness_proxy": 0.0,
+      "avg_latency_ms": 939.5,
+      "p50_latency_ms": 854,
+      "p95_latency_ms": 1667,
+      "min_latency_ms": 716,
+      "max_latency_ms": 2537
+    }
+  }
+}

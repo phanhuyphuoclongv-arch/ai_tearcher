@@ -1,0 +1,30 @@
+fastapi==0.115.0
+uvicorn[standard]==0.32.0
+python-multipart==0.0.6
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-dotenv==1.0.0
+pydantic==2.9.2
+pydantic-settings==2.6.0
+pymysql==1.1.0
+sqlalchemy==2.0.36
+alembic==1.13.1
+
+# 基础工具
+httpx==0.26.0
+aiofiles==23.2.1
+pyyaml==6.0.1
+
+# 文档处理(简化版)
+pypdf==5.1.0
+python-docx==1.1.2
+pillow==11.0.0
+
+# Agentic RAG 依赖
+langchain==0.3.0
+langchain-community==0.3.0
+langchain-core==0.3.0
+langgraph==0.2.0
+rank-bm25==0.2.2
+sentence-transformers==3.0.0
+chromadb==0.5.0

@@ -1,0 +1,2 @@
+Config,Total Cases,Success Rate,Citation Rate,RAG Used Rate,Avg Hit Score,Avg Faithfulness,Avg Latency (ms),P50 Latency (ms),P95 Latency (ms)
+Enhanced RAG (with Rerank),34,0.0%,0.0%,0.0%,0.000,0.000,940,854,1667

@@ -1,0 +1,133 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    {
+      path: '/login',
+      name: 'Login',
+      component: () => import('../views/Login.vue')
+    },
+    {
+      path: '/register',
+      name: 'Register',
+      component: () => import('../views/Register.vue')
+    },
+    {
+      path: '/',
+      name: 'Layout',
+      component: () => import('../views/Layout.vue'),
+      redirect: '/chat',
+      children: [
+        {
+          path: 'chat',
+          name: 'Chat',
+          component: () => import('../views/Chat.vue'),
+          meta: { title: 'AI助教对话' }
+        },
+        {
+          path: 'courses',
+          name: 'Courses',
+          component: () => import('../views/Courses.vue'),
+          meta: { title: '我的课程' }
+        },
+        {
+          path: 'course/:id',
+          name: 'CourseDetail',
+          component: () => import('../views/CourseDetail.vue'),
+          meta: { title: '课程详情' }
+        },
+        {
+          path: 'practice',
+          name: 'Practice',
+          component: () => import('../views/Practice.vue'),
+          meta: { title: '练习题库' }
+        },
+        {
+          path: 'knowledge',
+          name: 'Knowledge',
+          component: () => import('../views/Knowledge.vue'),
+          meta: { title: '知识库', roles: ['teacher', 'admin'] }
+        },
+        {
+          path: 'user-management',
+          name: 'UserManagement',
+          component: () => import('../views/UserManagement.vue'),
+          meta: { title: '信息管理', roles: ['admin'] }
+        },
+        {
+          path: 'profile',
+          name: 'Profile',
+          component: () => import('../views/Profile.vue'),
+          meta: { title: '个人中心' }
+        },
+        {
+          path: 'blog',
+          name: 'Blog',
+          component: () => import('../views/Blog.vue'),
+          meta: { title: '博客生成' }
+        },
+        {
+          path: 'podcast',
+          name: 'Podcast',
+          component: () => import('../views/Podcast.vue'),
+          meta: { title: '播客工作室' }
+        },
+        {
+          path: 'roleplay',
+          name: 'Roleplay',
+          component: () => import('../views/Roleplay.vue'),
+          meta: { title: '角色扮演学习' }
+        },
+        {
+          path: 'concept-map',
+          name: 'ConceptMap',
+          component: () => import('../views/ConceptMap.vue'),
+          meta: { title: '概念地图' }
+        },
+        {
+          path: 'multimodal',
+          name: 'Multimodal',
+          component: () => import('../views/Multimodal.vue'),
+          meta: { title: '多模态学习' }
+        },
+        {
+          path: 'socratic',
+          name: 'Socratic',
+          component: () => import('../views/Socratic.vue'),
+          meta: { title: '苏格拉底学习' }
+        },
+        {
+          path: 'knowledge-graph',
+          name: 'KnowledgeGraph',
+          component: () => import('../views/KnowledgeGraph.vue'),
+          meta: { title: '知识图谱' }
+        }
+      ]
+    }
+  ]
+})
+
+// 路由守卫
+router.beforeEach((to, from, next) => {
+  const token = localStorage.getItem('token')
+  const user = JSON.parse(localStorage.getItem('user') || 'null')
+
+  // 不需要登录的页面
+  const publicPages = ['/login', '/register']
+  
+  if (!publicPages.includes(to.path) && !token) {
+    return next('/login')
+  }
+
+  // 检查角色权限
+  if (to.meta.roles && user) {
+    if (!to.meta.roles.includes(user.role)) {
+      return next('/')
+    }
+  }
+
+  next()
+})
+
+export default router
