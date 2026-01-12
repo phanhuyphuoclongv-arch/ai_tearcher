@@ -64,8 +64,8 @@ const router = createRouter({
         {
           path: 'blog',
           name: 'Blog',
-          component: () => import('../views/Blog.vue'),
-          meta: { title: '博客生成' }
+          component: () => import('../views/BlogStudio.vue'),
+          meta: { title: '博客工作室' }
         },
         {
           path: 'podcast',
