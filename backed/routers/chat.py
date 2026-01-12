@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
 import uuid
 import time
 import json
+import base64
+from typing import List, Optional
 from dataclasses import asdict
 from database import get_db
 from models import User, ChatHistory
@@ -155,3 +157,276 @@ async def delete_chat_history(
     db.commit()
     
     return {"message": "删除成功"}
+
+
+@router.post("/multimodal", summary="多模态对话")
+async def multimodal_chat(
+    question: str = Form(""),
+    mode: str = Form("chat"),
+    session_id: Optional[str] = Form(None),
+    enable_rag: bool = Form(True),
+    style: str = Form("detailed"),
+    files: List[UploadFile] = File(default=[]),
+    images: List[UploadFile] = File(default=[]),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    多模态对话接口 - 支持文件和图片上传
+    - question: 用户问题
+    - mode: 对话模式 (chat/rag/code/creative)
+    - session_id: 会话ID
+    - enable_rag: 是否启用RAG检索
+    - style: 回复风格 (concise/detailed/academic/casual)
+    - files: 上传的文档文件
+    - images: 上传的图片文件
+    """
+    start_time = time.time()
+    session_id = session_id or str(uuid.uuid4())
+
+    # 处理上传的文件
+    file_contents = []
+    for file in files:
+        try:
+            content = await file.read()
+            file_info = {
+                "name": file.filename,
+                "type": file.content_type,
+                "size": len(content)
+            }
+
+            # 根据文件类型处理
+            if file.content_type in ["text/plain", "text/markdown", "application/json"]:
+                file_info["content"] = content.decode("utf-8")
+            elif file.content_type == "application/pdf":
+                # PDF处理 - 简单提取文本
+                file_info["content"] = f"[PDF文件: {file.filename}]"
+            elif "python" in (file.content_type or "") or file.filename.endswith((".py", ".js", ".java", ".cpp", ".c")):
+                file_info["content"] = content.decode("utf-8")
+            else:
+                file_info["content"] = f"[文件: {file.filename}, 类型: {file.content_type}]"
+
+            file_contents.append(file_info)
+        except Exception as e:
+            file_contents.append({"name": file.filename, "error": str(e)})
+
+    # 处理上传的图片
+    image_data = []
+    for image in images:
+        try:
+            content = await image.read()
+            base64_image = base64.b64encode(content).decode("utf-8")
+            image_data.append({
+                "name": image.filename,
+                "type": image.content_type,
+                "base64": base64_image
+            })
+        except Exception as e:
+            image_data.append({"name": image.filename, "error": str(e)})
+
+    # 构建增强的提示词
+    enhanced_prompt = question
+
+    # 添加文件内容到提示词
+    if file_contents:
+        file_context = "\n\n--- 上传的文件内容 ---\n"
+        for f in file_contents:
+            if "content" in f:
+                file_context += f"\n### {f['name']}\n```\n{f['content'][:5000]}\n```\n"
+            elif "error" in f:
+                file_context += f"\n### {f['name']}: 读取失败 - {f['error']}\n"
+        enhanced_prompt = file_context + "\n--- 用户问题 ---\n" + question
+
+    # 根据模式调整系统提示
+    mode_prompts = {
+        "chat": "你是一个智能AI助教，请友好、专业地回答用户的问题。",
+        "rag": "你是一个知识库问答助手，请基于提供的上下文准确回答问题。",
+        "code": "你是一个代码专家，请帮助用户分析、解释、优化代码。提供清晰的代码示例和解释。",
+        "creative": "你是一个创意写作助手，请发挥创造力，提供有趣、生动的内容。"
+    }
+
+    style_instructions = {
+        "concise": "请简洁明了地回答，控制在200字以内。",
+        "detailed": "请详细解释，提供充分的背景和示例。",
+        "academic": "请使用学术性语言，引用相关理论和概念。",
+        "casual": "请用轻松友好的语气回答，像朋友聊天一样。"
+    }
+
+    system_prompt = mode_prompts.get(mode, mode_prompts["chat"])
+    system_prompt += " " + style_instructions.get(style, style_instructions["detailed"])
+
+    # 调用AI服务
+    try:
+        if image_data and hasattr(ai_service, 'chat_with_vision'):
+            # 使用视觉模型处理图片
+            answer = await ai_service.chat_with_vision(
+                question=enhanced_prompt,
+                images=image_data,
+                system_prompt=system_prompt
+            )
+            citations = []
+            rag_used = False
+        elif enable_rag and getattr(settings, 'ENABLE_ENHANCED_RAG', True):
+            # 使用增强RAG
+            rag_service = get_enhanced_rag_service(db)
+            result = await rag_service.query(
+                question=enhanced_prompt,
+                use_rerank=True,
+                top_k=5
+            )
+            answer = result.answer
+            citations = [
+                {
+                    "source": c.source,
+                    "page": c.page,
+                    "snippet": c.snippet,
+                    "score": c.score
+                }
+                for c in result.citations
+            ]
+            rag_used = result.rag_used
+        else:
+            # 普通对话
+            answer = await ai_service.chat_async(
+                question=enhanced_prompt,
+                system_prompt=system_prompt
+            )
+            citations = []
+            rag_used = False
+
+    except Exception as e:
+        answer = f"处理请求时出错: {str(e)}"
+        citations = []
+        rag_used = False
+
+    # 计算响应时间
+    response_time = int((time.time() - start_time) * 1000)
+
+    # 保存对话记录
+    chat_history = ChatHistory(
+        user_id=current_user.id,
+        session_id=session_id,
+        question=question,
+        answer=answer,
+        tokens_used=0,
+        response_time=response_time
+    )
+    db.add(chat_history)
+    db.commit()
+
+    return {
+        "answer": answer,
+        "session_id": session_id,
+        "citations": citations,
+        "rag_used": rag_used,
+        "response_time": response_time,
+        "files_processed": len(file_contents),
+        "images_processed": len(image_data)
+    }
+
+
+@router.get("/sessions", summary="获取会话列表")
+async def get_sessions(
+    limit: int = 20,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """获取用户的会话列表"""
+    from sqlalchemy import func, desc
+
+    # 按session_id分组，获取每个会话的最新消息
+    sessions = db.query(
+        ChatHistory.session_id,
+        func.max(ChatHistory.create_time).label('last_time'),
+        func.count(ChatHistory.id).label('message_count'),
+        func.max(ChatHistory.question).label('last_question')
+    ).filter(
+        ChatHistory.user_id == current_user.id
+    ).group_by(
+        ChatHistory.session_id
+    ).order_by(
+        desc('last_time')
+    ).limit(limit).all()
+
+    return {
+        "sessions": [
+            {
+                "id": s.session_id,
+                "title": s.last_question[:50] + "..." if len(s.last_question) > 50 else s.last_question,
+                "messageCount": s.message_count,
+                "time": s.last_time
+            }
+            for s in sessions
+        ]
+    }
+
+
+@router.get("/session/{session_id}", summary="获取会话详情")
+async def get_session_detail(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """获取指定会话的所有消息"""
+    history = db.query(ChatHistory).filter(
+        ChatHistory.user_id == current_user.id,
+        ChatHistory.session_id == session_id
+    ).order_by(ChatHistory.create_time.asc()).all()
+
+    messages = []
+    for h in history:
+        messages.append({
+            "role": "user",
+            "content": h.question,
+            "time": h.create_time.strftime("%H:%M") if h.create_time else ""
+        })
+        messages.append({
+            "role": "assistant",
+            "content": h.answer,
+            "time": h.create_time.strftime("%H:%M") if h.create_time else ""
+        })
+
+    return {"messages": messages}
+
+
+@router.post("/summarize", summary="总结对话")
+async def summarize_chat(
+    session_id: str = Form(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """总结指定会话的内容"""
+    history = db.query(ChatHistory).filter(
+        ChatHistory.user_id == current_user.id,
+        ChatHistory.session_id == session_id
+    ).order_by(ChatHistory.create_time.asc()).all()
+
+    if not history:
+        raise HTTPException(status_code=404, detail="会话不存在")
+
+    # 构建对话内容
+    conversation = "\n".join([
+        f"用户: {h.question}\nAI: {h.answer}"
+        for h in history
+    ])
+
+    # 调用AI生成总结
+    summary_prompt = f"""请总结以下对话的主要内容和要点：
+
+{conversation}
+
+请提供：
+1. 对话主题
+2. 主要讨论的问题
+3. 关键结论或答案
+4. 学习建议（如果适用）"""
+
+    try:
+        summary = await ai_service.chat_async(
+            question=summary_prompt,
+            system_prompt="你是一个专业的内容总结助手，请提供清晰、结构化的总结。"
+        )
+    except Exception as e:
+        summary = f"生成总结时出错: {str(e)}"
+
+    return {"summary": summary}

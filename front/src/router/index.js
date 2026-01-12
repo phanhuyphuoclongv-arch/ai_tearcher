@@ -22,8 +22,8 @@ const router = createRouter({
         {
           path: 'chat',
           name: 'Chat',
-          component: () => import('../views/Chat.vue'),
-          meta: { title: 'AI助教对话' }
+          component: () => import('../views/ChatStudio.vue'),
+          meta: { title: 'AI智能对话中心' }
         },
         {
           path: 'courses',
