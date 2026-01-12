@@ -70,7 +70,7 @@ const router = createRouter({
         {
           path: 'podcast',
           name: 'Podcast',
-          component: () => import('../views/Podcast.vue'),
+          component: () => import('../views/PodcastStudio.vue'),
           meta: { title: '播客工作室' }
         },
         {

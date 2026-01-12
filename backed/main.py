@@ -1,13 +1,23 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 from config import settings
 from routers import auth, chat, knowledge, course, question, user_management, study, blog, podcast, roleplay, discover, concept_map, multimodal, agent, socratic, evaluation
+from routers import podcast_v2
 
 app = FastAPI(
     title="AI智能助教系统 (Agentic RAG)",
     description="基于大模型的智能助教平台API - 增强RAG + Agent工作流",
     version="2.0.0"
 )
+
+# 配置静态文件服务（用于音频文件）
+static_dir = Path(__file__).parent / "static"
+static_dir.mkdir(exist_ok=True)
+audio_dir = static_dir / "audio"
+audio_dir.mkdir(exist_ok=True)
+app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 # 配置CORS
 app.add_middleware(
@@ -28,6 +38,7 @@ app.include_router(user_management.router, prefix=settings.API_PREFIX)
 app.include_router(study.router, prefix=settings.API_PREFIX)  # 新增学习工作流
 app.include_router(blog.router, prefix=settings.API_PREFIX)  # 博客生成功能
 app.include_router(podcast.router, prefix=settings.API_PREFIX)  # 播客生成功能
+app.include_router(podcast_v2.router, prefix=settings.API_PREFIX)  # 播客V2增强版（多音色、双主持人）
 app.include_router(roleplay.router, prefix=settings.API_PREFIX)  # 角色扮演学习功能
 app.include_router(discover.router, prefix=settings.API_PREFIX)  # 资料发现功能
 app.include_router(concept_map.router, prefix=settings.API_PREFIX)  # 概念地图功能
