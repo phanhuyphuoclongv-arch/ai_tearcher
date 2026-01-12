@@ -88,8 +88,8 @@ const router = createRouter({
         {
           path: 'multimodal',
           name: 'Multimodal',
-          component: () => import('../views/Multimodal.vue'),
-          meta: { title: '多模态学习' }
+          component: () => import('../views/MultimodalStudio.vue'),
+          meta: { title: '多模态学习中心' }
         },
         {
           path: 'socratic',
