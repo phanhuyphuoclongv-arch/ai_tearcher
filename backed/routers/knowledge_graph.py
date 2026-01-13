@@ -249,10 +249,13 @@ async def get_knowledge_graph(
     check_knowledge_graph_enabled()
 
     try:
+        print(f"[KG API] 获取知识图谱，course_id: {course_id}")
         kg_service = get_knowledge_graph_service(db)
 
         if course_id:
+            print(f"[KG API] 开始生成课程知识图谱...")
             kg = await kg_service.generate_from_course(course_id=course_id)
+            print(f"[KG API] 生成完成，实体数: {len(kg.entities)}, 关系数: {len(kg.relations)}")
         else:
             # 返回空图谱
             return {
@@ -272,6 +275,10 @@ async def get_knowledge_graph(
         }
 
     except Exception as e:
+        import traceback
+        error_detail = traceback.format_exc()
+        print(f"[KG API ERROR] 获取知识图谱失败: {str(e)}")
+        print(f"[KG API ERROR] 详细错误:\n{error_detail}")
         raise HTTPException(status_code=500, detail=f"获取知识图谱失败: {str(e)}")
 
 

@@ -75,3 +75,12 @@ class BlogGenerationResponse(BaseModel):
     blog: BlogResponse
     citations: List[CitationSchema]
     message: str = "博客生成成功"
+
+
+class PublishToPlatformRequest(BaseModel):
+    """发布到平台的请求"""
+    blog_id: int = Field(..., description="博客ID")
+    title: str = Field(..., description="博客标题")
+    content: str = Field(..., description="博客内容(Markdown)")
+    tags: List[str] = Field(default=[], description="标签列表")
+    config: Dict[str, Any] = Field(..., description="平台配置信息")

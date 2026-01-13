@@ -551,8 +551,14 @@ const publishToSelected = async () => {
     } catch (error) {
       const idx = publishResults.value.findIndex(r => r.platform === platformId)
       if (idx !== -1) {
+        // 获取详细错误信息
+        let errorMsg = error.response?.data?.detail || error.message || '发布失败'
+        // 如果是CSDN的403错误，提供更友好的提示
+        if (platformId === 'csdn' && (errorMsg.includes('403') || errorMsg.includes('反爬虫'))) {
+          errorMsg = 'CSDN有反爬虫机制，请使用"复制内容"功能手动发布'
+        }
         publishResults.value[idx] = {
-          platform: platformId, status: 'error', message: error.message || '发布失败'
+          platform: platformId, status: 'error', message: errorMsg
         }
       }
     }

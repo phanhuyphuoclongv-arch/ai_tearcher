@@ -170,6 +170,10 @@
 
     <!-- 主内容区 - 图谱展示 -->
     <div class="main-content">
+      <!-- 图表容器 - 始终存在 -->
+      <div ref="chartRef" class="graph-chart"></div>
+
+      <!-- 加载遮罩 -->
       <div v-if="loading || generating || extracting" class="loading-overlay">
         <div class="loading-content">
           <el-icon class="loading-icon"><Loading /></el-icon>
@@ -177,6 +181,7 @@
         </div>
       </div>
 
+      <!-- 空状态提示 -->
       <div v-else-if="!hasData" class="empty-state">
         <el-empty :description="emptyDescription">
           <template #image>
@@ -194,8 +199,6 @@
           </div>
         </el-empty>
       </div>
-
-      <div ref="chartRef" class="graph-chart" v-show="hasData && !loading"></div>
 
       <!-- 布局切换按钮（思维导图模式） -->
       <div class="layout-switcher" v-if="viewMode === 'mindmap' && hasData">
@@ -515,28 +518,37 @@ const loadGraph = async () => {
   loading.value = true
   try {
     if (viewMode.value === 'graph') {
+      console.log('开始加载知识图谱，课程ID:', selectedCourse.value)
       const res = await getKnowledgeGraph({ course_id: selectedCourse.value })
+      console.log('API返回数据:', res)
       const data = res.data || res
       graphData.value = {
         nodes: data.nodes || [],
         links: data.links || data.edges || [],
         categories: data.categories || []
       }
+      console.log('处理后的图谱数据:', graphData.value)
 
       if (data.typeLabels) Object.assign(typeLabels, data.typeLabels)
       if (data.relationLabels) Object.assign(relationLabels, data.relationLabels)
     }
 
-    await nextTick()
-    renderChart()
+    // 先设置 loading 为 false，让容器显示出来
+    loading.value = false
 
-    if (graphData.value?.nodes?.length) {
+    // 等待 DOM 更新
+    await nextTick()
+
+    // 再渲染图表
+    if (graphData.value?.nodes?.length > 0) {
+      await renderChart()
       ElMessage.success(`加载成功：${graphData.value.nodes.length}个实体`)
+    } else {
+      ElMessage.warning('该课程暂无知识图谱数据')
     }
   } catch (e) {
     console.error('加载图谱失败:', e)
-    ElMessage.error('加载知识图谱失败')
-  } finally {
+    ElMessage.error('加载知识图谱失败: ' + (e.message || '未知错误'))
     loading.value = false
   }
 }
@@ -550,12 +562,14 @@ const extractFromText = async () => {
 
   extracting.value = true
   try {
+    console.log('开始抽取知识图谱...')
     const res = await extractKnowledgeGraph({
       text: customText.value,
       domain: '人工智能',
       max_entities: 30
     })
 
+    console.log('抽取API返回:', res)
     const data = res.data || res
     if (data.graph) {
       graphData.value = {
@@ -563,16 +577,26 @@ const extractFromText = async () => {
         links: data.graph.links || [],
         categories: data.graph.categories || []
       }
+      console.log('抽取的图谱数据:', graphData.value)
+
+      // 先关闭 extracting 状态
+      extracting.value = false
 
       await nextTick()
-      renderChart()
 
-      ElMessage.success(data.message || `成功抽取 ${data.entity_count} 个实体`)
+      if (graphData.value.nodes.length > 0) {
+        await renderChart()
+        ElMessage.success(data.message || `成功抽取 ${data.entity_count} 个实体`)
+      } else {
+        ElMessage.warning('未能从文本中抽取到实体')
+      }
+    } else {
+      extracting.value = false
+      ElMessage.warning('抽取结果为空')
     }
   } catch (e) {
     console.error('抽取知识图谱失败:', e)
-    ElMessage.error('抽取知识图谱失败')
-  } finally {
+    ElMessage.error('抽取知识图谱失败: ' + (e.message || '未知错误'))
     extracting.value = false
   }
 }
@@ -586,48 +610,96 @@ const handleGenerateMindmap = async () => {
 
   generating.value = true
   try {
+    console.log('开始生成思维导图，主题:', mindmapTopic.value)
     const res = await generateMindmapApi({
       topic: mindmapTopic.value,
       depth: mindmapDepth.value,
       domain: '人工智能'
     })
 
+    console.log('思维导图API返回:', res)
     const data = res.data || res
     if (data.mindmap) {
       mindmapData.value = data.mindmap
+      console.log('思维导图数据:', mindmapData.value)
+
+      // 先关闭 generating 状态
+      generating.value = false
 
       await nextTick()
-      renderChart()
 
-      ElMessage.success(data.message || '思维导图生成成功')
+      if (mindmapData.value && mindmapData.value.name) {
+        await renderChart()
+        ElMessage.success(data.message || '思维导图生成成功')
+      } else {
+        ElMessage.warning('生成的思维导图数据为空')
+      }
+    } else {
+      generating.value = false
+      ElMessage.warning('思维导图生成失败')
     }
   } catch (e) {
     console.error('生成思维导图失败:', e)
-    ElMessage.error('生成思维导图失败')
-  } finally {
+    ElMessage.error('生成思维导图失败: ' + (e.message || '未知错误'))
     generating.value = false
   }
 }
 
 // 渲染图表
-const renderChart = () => {
-  if (!chartRef.value) return
+const renderChart = async () => {
+  if (!chartRef.value) {
+    console.warn('chartRef 不存在')
+    return
+  }
 
-  if (!chartInstance) {
+  // 等待 DOM 更新完成
+  await nextTick()
+
+  // 确保容器有尺寸
+  const container = chartRef.value
+  if (!container.clientWidth || !container.clientHeight) {
+    console.warn('图表容器尺寸为0，尝试设置默认尺寸')
+    // 强制设置容器尺寸
+    container.style.width = '100%'
+    container.style.height = '100%'
+    container.style.minHeight = '500px'
+    // 再次等待 DOM 更新
+    await nextTick()
+  }
+
+  // 如果实例已存在，先销毁
+  if (chartInstance) {
+    chartInstance.dispose()
+    chartInstance = null
+  }
+
+  // 初始化 ECharts
+  try {
     chartInstance = echarts.init(chartRef.value)
+  } catch (e) {
+    console.error('ECharts 初始化失败:', e)
+    return
   }
 
   let option
   if (viewMode.value === 'mindmap' && mindmapData.value) {
     option = getMindmapOption()
-  } else if (graphData.value) {
+  } else if (graphData.value && graphData.value.nodes && graphData.value.nodes.length > 0) {
     option = getGraphOption()
   } else {
+    console.warn('没有数据可渲染')
     return
   }
 
   chartInstance.setOption(option, true)
   bindChartEvents()
+
+  // 延迟调整大小确保正确渲染
+  setTimeout(() => {
+    if (chartInstance) {
+      chartInstance.resize()
+    }
+  }, 100)
 }
 
 // 获取知识图谱配置
@@ -1222,10 +1294,16 @@ const getImportanceColor = (importance) => {
 }
 
 .empty-state {
-  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: #f8f9fa;
+  z-index: 5;
 }
 
 .empty-icon {
@@ -1240,6 +1318,12 @@ const getImportanceColor = (importance) => {
 .graph-chart {
   width: 100%;
   height: 100%;
+  min-height: 500px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
 }
 
 .layout-switcher {

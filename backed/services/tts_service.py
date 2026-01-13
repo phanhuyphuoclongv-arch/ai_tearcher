@@ -354,7 +354,10 @@ class TTSService:
 
         # 根据引擎选择合成方法
         success = False
+        print(f"[TTS] 开始合成: voice={voice_profile_id}, engine={profile.engine.value}, text_len={len(text)}")
+
         if profile.engine == TTSEngine.EDGE:
+            print(f"[TTS] 使用Edge TTS: {profile.voice_id}")
             success = await self.synthesize_edge_tts(
                 text=text,
                 voice_id=profile.voice_id,
@@ -362,12 +365,19 @@ class TTSService:
                 rate=edge_rate
             )
         elif profile.engine == TTSEngine.OPENAI:
-            success = await self.synthesize_openai_tts(
+            # 直接使用Edge TTS回退，因为OpenAI API不可用
+            print(f"[TTS] OpenAI音色请求，直接回退到Edge TTS")
+            # 根据性别选择合适的Edge TTS音色
+            fallback_voice = "zh-CN-XiaoxiaoNeural" if profile.gender == "female" else "zh-CN-YunxiNeural"
+            print(f"[TTS] 回退音色: {fallback_voice} (gender={profile.gender})")
+            success = await self.synthesize_edge_tts(
                 text=text,
-                voice_id=profile.voice_id,
+                voice_id=fallback_voice,
                 output_path=output_path,
-                speed=openai_speed
+                rate=edge_rate
             )
+
+        print(f"[TTS] 合成结果: success={success}, file={output_path}")
 
         if success and os.path.exists(output_path):
             return output_filename

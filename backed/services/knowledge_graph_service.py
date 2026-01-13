@@ -230,15 +230,33 @@ class KnowledgeGraphService:
 
         try:
             logger.info(f"开始抽取知识图谱，领域: {domain}, 文本长度: {len(text)}")
+            print(f"[KG DEBUG] 开始抽取知识图谱，领域: {domain}, 文本长度: {len(text)}")
 
             response = await self.ai_service.chat_async(
                 question=prompt,
                 system_prompt="你是知识图谱抽取专家，擅长从文本中识别实体和关系。只输出有效的JSON格式数据，不要包含任何其他内容。"
             )
+
+            print(f"[KG DEBUG] AI原始返回类型: {type(response)}")
+            print(f"[KG DEBUG] AI原始返回内容: {str(response)[:500]}")
+
+            # 处理返回值（可能是元组）
+            if isinstance(response, tuple):
+                print(f"[KG DEBUG] 检测到元组，长度: {len(response)}")
+                response = response[0]
+                print(f"[KG DEBUG] 提取后类型: {type(response)}")
+
             response = normalize_llm_output(response)
+            print(f"[KG DEBUG] normalize后类型: {type(response)}")
+            print(f"[KG DEBUG] normalize后内容（前500字符）: {response[:500] if response else 'None'}")
+            logger.info(f"AI返回原始响应（前500字符）: {response[:500] if response else 'None'}")
 
             # 解析JSON
             data = self._parse_json_response(response)
+            logger.info(f"解析后的数据: entities={len(data.get('entities', []))}, relations={len(data.get('relations', []))}")
+
+            if not data.get("entities"):
+                logger.warning(f"未能解析到实体，原始响应: {response[:1000]}")
 
             entities = [Entity(**e) for e in data.get("entities", [])]
             relations = [Relation(**r) for r in data.get("relations", [])]
@@ -338,6 +356,11 @@ class KnowledgeGraphService:
                 question=prompt,
                 system_prompt="你是思维导图专家，擅长将知识结构化。只输出有效的JSON格式数据，不要包含任何其他内容。"
             )
+
+            # 处理返回值（可能是元组）
+            if isinstance(response, tuple):
+                response = response[0]
+
             response = normalize_llm_output(response)
 
             result = self._parse_json_response(response)
@@ -365,34 +388,168 @@ class KnowledgeGraphService:
         Returns:
             KnowledgeGraph: 知识图谱
         """
-        # 获取课程相关的文档chunks
-        chunks = self.db.query(DocumentChunk).filter(
-            DocumentChunk.course_id == course_id
-        ).limit(20).all()
+        from models import Course
 
-        if not chunks:
+        print(f"[KG DEBUG] generate_from_course 开始，course_id: {course_id}")
+
+        try:
+            # 获取课程信息
+            course = self.db.query(Course).filter(Course.id == course_id).first()
+            if not course:
+                logger.warning(f"课程不存在: {course_id}")
+                print(f"[KG DEBUG] 课程不存在: {course_id}")
+                return KnowledgeGraph(entities=[], relations=[])
+
+            domain = course.name
+            logger.info(f"开始为课程生成知识图谱: {domain} (ID: {course_id})")
+            print(f"[KG DEBUG] 课程名称: {domain}")
+
+            # 获取课程相关的文档chunks
+            chunks = self.db.query(DocumentChunk).filter(
+                DocumentChunk.course_id == course_id
+            ).limit(20).all()
+
+            if chunks:
+                # 有文档数据，从文档内容生成
+                combined_text = "\n\n".join([chunk.content for chunk in chunks])
+                logger.info(f"从 {len(chunks)} 个文档块生成知识图谱")
+                print(f"[KG DEBUG] 从 {len(chunks)} 个文档块生成")
+                return await self.extract_knowledge_graph(
+                    text=combined_text,
+                    domain=domain,
+                    max_entities=max_entities
+                )
+            else:
+                # 没有文档数据，基于课程名称直接生成
+                logger.info(f"课程无文档数据，基于课程名称生成知识图谱: {domain}")
+                print(f"[KG DEBUG] 无文档数据，基于主题生成")
+                return await self._generate_kg_from_topic(
+                    topic=domain,
+                    max_entities=max_entities
+                )
+        except Exception as e:
+            logger.error(f"generate_from_course 失败: {e}", exc_info=True)
+            print(f"[KG DEBUG ERROR] generate_from_course 失败: {e}")
             return KnowledgeGraph(entities=[], relations=[])
 
-        # 合并文档内容
-        combined_text = "\n\n".join([
-            chunk.content for chunk in chunks
-        ])
+    async def _generate_kg_from_topic(
+        self,
+        topic: str,
+        max_entities: int = 30
+    ) -> KnowledgeGraph:
+        """
+        基于主题直接生成知识图谱（无需文档）
 
-        # 获取课程名称作为领域
-        from models import Course
-        course = self.db.query(Course).filter(Course.id == course_id).first()
-        domain = course.name if course else "通用"
+        Args:
+            topic: 主题名称
+            max_entities: 最大实体数量
 
-        return await self.extract_knowledge_graph(
-            text=combined_text,
-            domain=domain,
-            max_entities=max_entities
-        )
+        Returns:
+            KnowledgeGraph: 知识图谱
+        """
+        prompt = f"""你是一位知识图谱专家。请为"{topic}"这个主题生成一个知识图谱。
+
+## 任务
+为"{topic}"生成包含核心概念、相关技术、应用场景等的知识图谱。
+
+## 实体类型说明
+- concept: 核心概念
+- algorithm: 算法方法
+- model: 模型架构
+- term: 专业术语
+- tool: 工具框架
+- application: 应用场景
+- dataset: 数据集
+- person: 人物
+- theory: 理论
+
+## 关系类型说明
+- contains: A包含B
+- is_a: B是A的一种
+- depends_on: A依赖B
+- prerequisite: A是B的前置知识
+- used_for: A用于B
+- instance_of: A是B的实例
+- evolved_from: A演化自B
+- improves: A改进B
+- related_to: A和B相关
+- part_of: A属于B
+
+## 生成要求
+1. 生成{max_entities}个左右的核心实体
+2. 实体之间要有合理的关系连接
+3. 覆盖该主题的核心知识点
+4. 为每个实体提供简短描述（20字以内）
+5. 评估实体的重要性（1-10分）
+
+## 输出格式（JSON）
+{{
+    "entities": [
+        {{
+            "id": "e1",
+            "name": "实体名称",
+            "type": "concept",
+            "description": "简短描述",
+            "importance": 8
+        }}
+    ],
+    "relations": [
+        {{
+            "source": "e1",
+            "target": "e2",
+            "type": "contains"
+        }}
+    ]
+}}
+
+只输出JSON，不要其他内容。"""
+
+        try:
+            logger.info(f"基于主题生成知识图谱: {topic}")
+
+            response = await self.ai_service.chat_async(
+                question=prompt,
+                system_prompt="你是知识图谱专家，擅长构建知识体系。只输出有效的JSON格式数据。"
+            )
+
+            # 处理返回值（可能是元组）
+            if isinstance(response, tuple):
+                response = response[0]
+
+            response = normalize_llm_output(response)
+
+            data = self._parse_json_response(response)
+
+            entities = [Entity(**e) for e in data.get("entities", [])]
+            relations = [Relation(**r) for r in data.get("relations", [])]
+
+            # 验证关系的有效性
+            entity_ids = {e.id for e in entities}
+            valid_relations = [
+                r for r in relations
+                if r.source in entity_ids and r.target in entity_ids
+            ]
+
+            logger.info(f"知识图谱生成完成: {len(entities)}个实体, {len(valid_relations)}条关系")
+
+            return KnowledgeGraph(
+                entities=entities,
+                relations=valid_relations,
+                metadata={"domain": topic, "source": "topic_generation"}
+            )
+        except Exception as e:
+            logger.error(f"基于主题生成知识图谱失败: {e}", exc_info=True)
+            return KnowledgeGraph(entities=[], relations=[])
 
     def _parse_json_response(self, response: str) -> Dict:
         """解析LLM返回的JSON"""
+        if not response:
+            logger.warning("响应为空")
+            return {}
+
         # 清理可能的markdown标记
         json_str = response.strip()
+        logger.debug(f"原始响应长度: {len(json_str)}")
 
         # 移除markdown代码块标记
         if json_str.startswith("```"):
@@ -401,21 +558,33 @@ class KnowledgeGraphService:
             start_idx = 0
             end_idx = len(lines)
             for i, line in enumerate(lines):
-                if line.startswith("```") and i == 0:
+                if line.strip().startswith("```") and i == 0:
                     start_idx = 1
-                elif line.startswith("```"):
+                elif line.strip().startswith("```") and i > 0:
                     end_idx = i
                     break
             json_str = "\n".join(lines[start_idx:end_idx])
+            logger.debug(f"移除markdown后长度: {len(json_str)}")
 
         # 尝试解析JSON
         try:
-            return json.loads(json_str)
-        except json.JSONDecodeError:
+            result = json.loads(json_str)
+            logger.debug(f"JSON解析成功: {type(result)}")
+            return result
+        except json.JSONDecodeError as e:
+            logger.warning(f"直接解析失败: {e}, 尝试提取JSON对象")
             # 尝试提取JSON对象
             match = re.search(r'\{[\s\S]*\}', json_str)
             if match:
-                return json.loads(match.group())
+                try:
+                    result = json.loads(match.group())
+                    logger.debug(f"提取JSON成功: {type(result)}")
+                    return result
+                except json.JSONDecodeError as e2:
+                    logger.error(f"提取的JSON解析失败: {e2}")
+                    logger.error(f"提取的内容: {match.group()[:500]}")
+            else:
+                logger.error(f"未找到JSON对象，原始内容: {json_str[:500]}")
             return {}
 
     def to_echarts_graph(self, kg: KnowledgeGraph) -> Dict:
@@ -602,6 +771,11 @@ class KnowledgeGraphService:
                 question=prompt,
                 system_prompt="你是知识讲解专家，只输出JSON格式数据。"
             )
+
+            # 处理返回值（可能是元组）
+            if isinstance(response, tuple):
+                response = response[0]
+
             response = normalize_llm_output(response)
             return self._parse_json_response(response)
         except Exception as e:

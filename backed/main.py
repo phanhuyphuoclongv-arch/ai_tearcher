@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -27,6 +27,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 添加请求日志中间件（调试用）
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    print(f"[请求] {request.method} {request.url.path}")
+    response = await call_next(request)
+    print(f"[响应] {request.url.path} -> {response.status_code}")
+    return response
 
 # 注册路由
 app.include_router(auth.router, prefix=settings.API_PREFIX)

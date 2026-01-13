@@ -236,13 +236,18 @@ class PodcastServiceV2:
 播客风格：{template_config["name"]}
 结构要求：{structure}
 
-要求：
-1. 开场自然亲切，如"大家好，欢迎收听本期播客..."
-2. 使用口语化表达，避免书面语
-3. 适当加入语气词和过渡语
-4. 每段控制在30-60秒朗读时长
-5. 结尾要有总结和互动引导
-6. 输出Markdown格式
+【重要要求】：
+1. 必须使用纯口语化表达，就像在和朋友聊天一样
+2. 禁止使用任何Markdown格式（不要用**加粗**、*斜体*、#标题、列表符号等）
+3. 开场要自然亲切，比如"嘿，大家好呀，欢迎收听本期节目"
+4. 适当加入语气词，如"嗯"、"对吧"、"你想想看"、"说实话"、"其实呢"
+5. 可以有自然的停顿和思考，如"让我想想怎么说..."、"这个嘛..."
+6. 用"你"来称呼听众，增加亲切感
+7. 结尾要有互动引导，如"你觉得呢？欢迎留言告诉我"
+8. 每段控制在3-5句话，不要太长
+
+输出示例风格：
+嘿，大家好呀！欢迎收听本期节目。今天咱们来聊一个特别有意思的话题。说实话，我自己研究这个的时候也觉得挺神奇的。你想想看，如果...对吧？所以呢，接下来我就给大家好好讲讲这里面的门道...
 
 源内容：
 {content[:3000]}
@@ -256,7 +261,7 @@ class PodcastServiceV2:
         return {
             "markdown": script_md,
             "plain_text": script_plain,
-            "segments": [{"speaker": "host", "text": script_plain}]
+            "segments": [{"speaker": "host", "text": self._clean_speech_text(script_plain)}]
         }
 
     async def _generate_dialogue_script(
@@ -272,17 +277,23 @@ class PodcastServiceV2:
 结构要求：{structure}
 
 角色设定：
-- 主持人A（小明）：负责引导话题、提问
-- 主持人B（小红）：负责解答、补充观点
+- 主持人A（小明）：负责引导话题、提问，语气活泼好奇
+- 主持人B（小红）：负责解答、补充观点，语气专业亲切
 
-要求：
-1. 对话自然流畅，有互动感
-2. 每人每次发言控制在20-40秒
-3. 适当加入语气词、笑声等
-4. 用[A]和[B]标记说话人
-5. 输出格式示例：
-   [A] 大家好，欢迎收听...
-   [B] 今天我们要聊的话题是...
+【重要要求】：
+1. 必须使用纯口语化表达，就像两个朋友在聊天
+2. 禁止使用任何Markdown格式（不要用**加粗**、*斜体*、#标题等）
+3. 适当加入语气词，如"嗯"、"哎"、"对对对"、"哈哈"、"是吧"、"你说呢"
+4. 可以有自然的停顿、思考，如"让我想想..."、"这个嘛..."
+5. 每人每次发言控制在2-4句话，不要太长
+6. 对话要有来有往，有互动感，可以互相打断或接话
+7. 用[A]和[B]标记说话人，标记后直接写对话内容
+
+输出格式示例：
+[A] 嘿，欢迎大家收听我们的节目！今天咱们聊点有意思的话题。
+[B] 对对对，我早就想聊这个了！你知道吗，最近好多人都在问这个问题。
+[A] 是吧？那你给大家讲讲呗，我也挺好奇的。
+[B] 好嘞，那我就简单说说哈...
 
 源内容：
 {content[:3000]}
@@ -309,28 +320,85 @@ class PodcastServiceV2:
         matches = re.findall(pattern, script, re.DOTALL)
 
         for speaker, text in matches:
-            segments.append({
-                "speaker": "host" if speaker == "A" else "guest",
-                "text": text.strip()
-            })
+            # 清理文本：去掉[A]、[B]标记和Markdown格式
+            clean_text = self._clean_speech_text(text.strip())
+            if clean_text:  # 只添加非空文本
+                segments.append({
+                    "speaker": "host" if speaker == "A" else "guest",
+                    "text": clean_text
+                })
 
-        return segments if segments else [{"speaker": "host", "text": script}]
+        return segments if segments else [{"speaker": "host", "text": self._clean_speech_text(script)}]
+
+    def _clean_speech_text(self, text: str) -> str:
+        """清理语音文本，去掉不应该朗读的内容"""
+        original_text = text  # 保存原始文本用于调试
+
+        # 去掉[A]、[B]等说话人标记
+        text = re.sub(r'\[[AB]\]\s*', '', text)
+
+        # 去掉**粗体**标记 - 使用更宽松的匹配
+        text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text)
+
+        # 去掉*斜体*标记 - 使用更宽松的匹配
+        text = re.sub(r'(?<!\*)\*([^*]+)\*(?!\*)', r'\1', text)
+
+        # 去掉所有剩余的星号（包括单个、双个、多个）
+        text = re.sub(r'\*+', '', text)
+
+        # 去掉`代码`标记
+        text = re.sub(r'`([^`]+)`', r'\1', text)
+        # 去掉单独的反引号
+        text = re.sub(r'`+', '', text)
+
+        # 去掉Markdown标题标记
+        text = re.sub(r'#+\s+', '', text)
+
+        # 去掉Markdown链接，保留文本
+        text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
+
+        # 去掉Markdown列表标记
+        text = re.sub(r'^\s*[-*+]\s+', '', text, flags=re.MULTILINE)
+        text = re.sub(r'^\s*\d+\.\s+', '', text, flags=re.MULTILINE)
+
+        # 去掉引用标记
+        text = re.sub(r'^\s*>\s*', '', text, flags=re.MULTILINE)
+
+        # 去掉多余的空行
+        text = re.sub(r'\n{2,}', '\n', text)
+
+        # 最终清理：确保没有遗漏的星号
+        text = text.replace('*', '')
+
+        # 去掉首尾空白
+        result = text.strip()
+
+        # 调试日志：如果清理前后不同，打印出来
+        if '*' in original_text:
+            print(f"[TTS清理] 原文含星号: {original_text[:100]}...")
+            print(f"[TTS清理] 清理后: {result[:100]}...")
+
+        return result
 
     async def _generate_single_audio(
         self, text: str, voice_id: str, speed: str
     ) -> Tuple[Optional[str], int]:
         """生成单人音频"""
+        # 清理文本，确保没有星号等Markdown格式
+        clean_text = self._clean_speech_text(text)
+        print(f"[TTS单人] 原文长度: {len(text)}, 清理后长度: {len(clean_text)}")
+
         filename = await self.tts_service.synthesize(
-            text=text,
+            text=clean_text,
             voice_profile_id=voice_id,
             speed=speed
         )
 
         if filename:
-            duration = self._estimate_duration(text, speed, "zh")
+            duration = self._estimate_duration(clean_text, speed, "zh")
             return f"/static/audio/{filename}", duration
 
-        return None, self._estimate_duration(text, speed, "zh")
+        return None, self._estimate_duration(clean_text, speed, "zh")
 
     async def _generate_dialogue_audio(
         self,
@@ -346,8 +414,13 @@ class PodcastServiceV2:
 
         for i, segment in enumerate(segments):
             voice_id = voice_host if segment["speaker"] == "host" else voice_guest
+            # 再次清理文本，确保没有星号等Markdown格式
+            clean_text = self._clean_speech_text(segment["text"])
+            print(f"[TTS段落{i}] 原文: {segment['text'][:50]}...")
+            print(f"[TTS段落{i}] 清理后: {clean_text[:50]}...")
+
             filename = await self.tts_service.synthesize(
-                text=segment["text"],
+                text=clean_text,
                 voice_profile_id=voice_id,
                 speed=speed,
                 output_filename=f"segment_{uuid.uuid4().hex[:8]}_{i}.mp3"
@@ -432,3 +505,5 @@ class PodcastServiceV2:
             duration_minutes = word_count / words_per_minute
 
         return int(duration_minutes * 60)
+
+# 触发重新加载 - 修复星号问题 v2

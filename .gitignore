@@ -48,3 +48,13 @@ nul
 
 # Build outputs
 front/dist/
+
+# Audio files (generated)
+backed/static/audio/*.mp3
+backed/test_audio.mp3
+
+# Test files
+backed/test_*.py
+backed/*_test_*.txt
+backed/api_test_result.txt
+backed/test_result.txt

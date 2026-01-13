@@ -15,7 +15,8 @@ from schemas.blog import (
     BlogResponse,
     BlogListResponse,
     BlogGenerationResponse,
-    CitationSchema
+    CitationSchema,
+    PublishToPlatformRequest
 )
 from services.blog_service import BlogGenerationService
 from services.blog_publisher_service import get_blog_publisher_service
@@ -391,11 +392,7 @@ async def delete_blog(
 @router.post("/publish/{platform}", summary="发布博客到指定平台")
 async def publish_to_platform(
     platform: str,
-    blog_id: int = Body(...),
-    title: str = Body(...),
-    content: str = Body(...),
-    tags: List[str] = Body(default=[]),
-    config: Dict[str, Any] = Body(...),
+    request: PublishToPlatformRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -409,6 +406,11 @@ async def publish_to_platform(
     - **tags**: 标签列表
     - **config**: 平台配置信息
     """
+    print(f"[发布API] 收到发布请求: platform={platform}, blog_id={request.blog_id}")
+    print(f"[发布API] 标题: {request.title[:50] if len(request.title) > 50 else request.title}")
+    print(f"[发布API] 内容长度: {len(request.content)}")
+    print(f"[发布API] 配置keys: {list(request.config.keys()) if request.config else 'None'}")
+
     check_blog_feature_enabled()
 
     supported_platforms = ['csdn', 'juejin', 'zhihu', 'notion', 'github', 'telegram']
@@ -418,12 +420,12 @@ async def publish_to_platform(
     try:
         publisher = get_blog_publisher_service()
         blog_data = {
-            'title': title,
-            'content': content,
-            'tags': tags
+            'title': request.title,
+            'content': request.content,
+            'tags': request.tags
         }
 
-        result = await publisher.publish(platform, blog_data, config)
+        result = await publisher.publish(platform, blog_data, request.config)
 
         return {
             'success': True,
@@ -433,8 +435,12 @@ async def publish_to_platform(
         }
 
     except ValueError as e:
+        print(f"[发布API] ValueError: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        print(f"[发布API] Exception: {str(e)}")
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
 
 

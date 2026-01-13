@@ -13,7 +13,7 @@ def normalize_llm_output(output: Union[str, dict, list, Any]) -> str:
     Handles cases where AI service returns dict/list instead of string.
 
     Args:
-        output: Raw output from LLM (could be str, dict, list, etc.)
+        output: Raw output from LLM (could be str, dict, list, tuple, etc.)
 
     Returns:
         str: Normalized string content
@@ -21,6 +21,10 @@ def normalize_llm_output(output: Union[str, dict, list, Any]) -> str:
     # If already a string, return as-is
     if isinstance(output, str):
         return output
+
+    # If it's a tuple (like from chat_async returning (response, tokens))
+    if isinstance(output, tuple) and len(output) > 0:
+        return normalize_llm_output(output[0])
 
     # If it's a dict with 'content' key (message format)
     if isinstance(output, dict):

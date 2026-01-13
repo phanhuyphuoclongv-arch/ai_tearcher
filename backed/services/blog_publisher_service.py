@@ -52,13 +52,41 @@ class BlogPublisherService:
 
     # ==================== CSDN ====================
     async def _publish_to_csdn(self, blog_data: Dict[str, Any], config: Dict[str, Any]) -> Dict[str, Any]:
-        """发布到CSDN"""
+        """发布到CSDN - 优先使用浏览器自动化，失败则回退到API方式"""
         cookie = config.get('cookie')
         if not cookie:
             raise ValueError("CSDN Cookie未配置")
 
-        # CSDN发布API
-        url = "https://blog-console-api.csdn.net/v1/postedit/saveArticle"
+        # 检查是否启用自动化模式
+        use_automation = config.get('use_automation', True)
+
+        if use_automation:
+            print("[CSDN发布] 尝试使用浏览器自动化方式...")
+            try:
+                from services.csdn_auto_publisher import publish_to_csdn_auto
+                result = await publish_to_csdn_auto(
+                    cookie=cookie,
+                    title=blog_data['title'],
+                    content=blog_data['content'],
+                    tags=blog_data.get('tags', [])
+                )
+                if result.get('success'):
+                    print(f"[CSDN发布] 浏览器自动化发布成功: {result.get('url', '')}")
+                    return result
+                else:
+                    print(f"[CSDN发布] 浏览器自动化失败: {result.get('error', '未知错误')}")
+                    # 如果自动化失败，回退到API方式
+            except Exception as e:
+                print(f"[CSDN发布] 浏览器自动化异常: {e}")
+                # 回退到API方式
+
+        # API方式（可能被反爬虫拦截）
+        print("[CSDN发布] 使用API方式发布...")
+        return await self._publish_to_csdn_api(blog_data, config)
+
+    async def _publish_to_csdn_api(self, blog_data: Dict[str, Any], config: Dict[str, Any]) -> Dict[str, Any]:
+        """使用API方式发布到CSDN（可能被反爬虫拦截）"""
+        cookie = config.get('cookie')
 
         # 分类映射
         category_map = {
@@ -68,26 +96,83 @@ class BlogPublisherService:
             'database': '3'  # 数据库
         }
 
+        # 更完整的请求头，模拟真实浏览器
         headers = {
             'Cookie': cookie,
-            'Content-Type': 'application/json',
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            'Content-Type': 'application/json;charset=UTF-8',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'application/json, text/plain, */*',
+            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
         }
 
-        payload = {
-            'title': blog_data['title'],
-            'markdowncontent': blog_data['content'],
-            'content': self._markdown_to_html(blog_data['content']),
-            'readType': 'public',
-            'tags': ','.join(blog_data.get('tags', [])),
-            'categories': category_map.get(config.get('category', 'ai'), '5'),
-            'type': 'original',
-            'status': 0  # 0=发布, 2=草稿
-        }
+        # 处理内容 - CSDN有长度限制
+        content = blog_data['content']
+        MAX_CONTENT_LENGTH = 50000
+        if len(content) > MAX_CONTENT_LENGTH:
+            print(f"[CSDN发布] 内容过长({len(content)}字符)，截取前{MAX_CONTENT_LENGTH}字符")
+            content = content[:MAX_CONTENT_LENGTH] + "\n\n---\n*（内容过长，已截取部分）*"
 
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            response = await client.post(url, json=payload, headers=headers)
-            result = response.json()
+        # 处理标签
+        tags = blog_data.get('tags', [])
+        if isinstance(tags, list) and tags:
+            tags_str = ','.join([str(t) for t in tags[:5]])
+        else:
+            tags_str = '技术分享,人工智能'
+
+        # 生成简洁描述
+        description = re.sub(r'[#*`\[\]()]', '', content[:200]).strip()
+
+        print(f"[CSDN发布] 标题: {blog_data['title'][:50]}...")
+        print(f"[CSDN发布] 内容长度: {len(content)} 字符")
+        print(f"[CSDN发布] 标签: {tags_str}")
+
+        async with httpx.AsyncClient(timeout=60.0, http2=False, verify=False) as client:
+            # 尝试使用blog-console-api
+            console_url = "https://blog-console-api.csdn.net/v1/postedit/saveArticle"
+
+            console_headers = headers.copy()
+            console_headers['Referer'] = 'https://editor.csdn.net/md/'
+            console_headers['Origin'] = 'https://editor.csdn.net'
+
+            console_payload = {
+                'title': blog_data['title'][:100],
+                'markdowncontent': content,
+                'content': self._markdown_to_html(content),
+                'readType': 'public',
+                'tags': tags_str,
+                'categories': category_map.get(config.get('category', 'ai'), '5'),
+                'type': 'original',
+                'status': 0,
+                'source': 'pc_postedit',
+                'not_auto_saved': '1',
+                'authorized_status': False,
+                'original_link': '',
+                'cover_images': [],
+                'cover_type': 0,
+                'is_new': 1,
+                'vote_id': 0,
+                'description': description
+            }
+
+            response = await client.post(console_url, json=console_payload, headers=console_headers)
+            print(f"[CSDN发布] 状态码: {response.status_code}")
+            print(f"[CSDN发布] 响应: {response.text[:500] if response.text else 'empty'}")
+
+            # 处理403错误 - 提供更友好的错误信息
+            if response.status_code == 403:
+                print("[CSDN发布] 检测到403错误，抛出ValueError")
+                raise ValueError(
+                    "CSDN发布被拦截(403)。CSDN有严格的反爬虫机制，建议手动发布：\n"
+                    "1. 打开 https://editor.csdn.net/md/\n"
+                    "2. 复制博客内容粘贴到编辑器\n"
+                    "3. 手动点击发布按钮"
+                )
+
+            # 解析响应
+            try:
+                result = response.json()
+            except:
+                raise Exception(f"CSDN响应解析失败: {response.text[:200]}")
 
             if result.get('code') == 200:
                 article_id = result.get('data', {}).get('id')
@@ -97,7 +182,8 @@ class BlogPublisherService:
                     'article_id': article_id
                 }
             else:
-                raise Exception(result.get('msg', 'CSDN发布失败'))
+                error_msg = result.get('msg', result.get('message', f'未知错误: {result}'))
+                raise Exception(f'CSDN发布失败: {error_msg}')
 
     async def _test_csdn(self, config: Dict[str, Any]) -> bool:
         """测试CSDN连接"""
