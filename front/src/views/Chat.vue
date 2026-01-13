@@ -21,6 +21,10 @@
           <el-icon><Microphone /></el-icon>
           生成播客
         </el-button>
+        <el-button type="info" @click="openNoteDialog">
+          <el-icon><Edit /></el-icon>
+          创建笔记
+        </el-button>
       </div>
     </div>
     
@@ -224,15 +228,38 @@
         </div>
       </div>
     </el-drawer>
+
+    <!-- 创建笔记对话框 -->
+    <el-dialog v-model="noteDialogVisible" title="创建学习笔记" width="600px">
+      <el-form :model="noteForm" label-width="80px">
+        <el-form-item label="标题">
+          <el-input v-model="noteForm.title" placeholder="请输入笔记标题" />
+        </el-form-item>
+        <el-form-item label="内容">
+          <el-input v-model="noteForm.content" type="textarea" :rows="8" placeholder="请输入笔记内容" />
+        </el-form-item>
+        <el-form-item label="笔记类型">
+          <el-select v-model="noteForm.note_type" placeholder="选择类型">
+            <el-option label="学习笔记" value="study_note" />
+            <el-option label="错题整理" value="wrong_answer_review" />
+            <el-option label="思考总结" value="thinking_summary" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="noteDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveNote" :loading="savingNote">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, nextTick, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { chat, getChatHistory } from '../api'
+import { chat, getChatHistory, createNote } from '../api'
 import { ElMessage } from 'element-plus'
-import { User, ChatDotRound, Cpu, ChatLineRound, InfoFilled, Position, Document, ArrowDown, ArrowUp, Microphone, Search, Loading } from '@element-plus/icons-vue'
+import { User, ChatDotRound, Cpu, ChatLineRound, InfoFilled, Position, Document, ArrowDown, ArrowUp, Microphone, Search, Loading, Edit } from '@element-plus/icons-vue'
 import axios from 'axios'
 
 const router = useRouter()
@@ -254,6 +281,15 @@ const discoverDrawerVisible = ref(false)
 const discoverQuery = ref('')
 const discoverLoading = ref(false)
 const discoverResults = ref(null)
+
+// Note dialog state
+const noteDialogVisible = ref(false)
+const savingNote = ref(false)
+const noteForm = ref({
+  title: '',
+  content: '',
+  note_type: 'study_note'
+})
 
 onMounted(() => {
   loadHistory()
@@ -471,6 +507,41 @@ const fetchDiscoverSources = async () => {
     ElMessage.error('获取推荐失败: ' + (error.response?.data?.detail || error.message))
   } finally {
     discoverLoading.value = false
+  }
+}
+
+const openNoteDialog = () => {
+  // 将最近的对话内容作为笔记内容
+  if (messages.value.length > 0) {
+    const lastMessage = messages.value[messages.value.length - 1]
+    noteForm.value.content = lastMessage.content
+    noteForm.value.title = `AI对话笔记 - ${new Date().toLocaleString()}`
+  }
+  noteDialogVisible.value = true
+}
+
+const saveNote = async () => {
+  if (!noteForm.value.title || !noteForm.value.content) {
+    ElMessage.warning('请填写标题和内容')
+    return
+  }
+
+  try {
+    savingNote.value = true
+    await createNote(noteForm.value)
+    ElMessage.success('笔记创建成功')
+    noteDialogVisible.value = false
+    // 重置表单
+    noteForm.value = {
+      title: '',
+      content: '',
+      note_type: 'study_note'
+    }
+  } catch (error) {
+    console.error('创建笔记失败:', error)
+    ElMessage.error('创建笔记失败')
+  } finally {
+    savingNote.value = false
   }
 }
 </script>

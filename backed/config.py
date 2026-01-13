@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     MODEL_PATH: str = "models"
     OPENAI_API_KEY: str = ""
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
+    DASHSCOPE_API_KEY: str = ""  # 通义千问/通义万相API密钥
+    ZHIPU_API_KEY: str = ""  # 智谱AI图像生成API密钥
 
     # 向量数据库配置
     VECTOR_DB_TYPE: str = "chroma"

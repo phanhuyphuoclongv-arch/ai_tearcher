@@ -84,11 +84,19 @@ async def submit_practice(
     if not question:
         raise HTTPException(status_code=404, detail="题目不存在")
     
-    # 判断答案
+    # 判断答案（支持提取首字母，如 "A. xxx" -> "A"）
     user_answer = practice_data.user_answer.strip().lower()
     correct_answer = question.answer.strip().lower()
-    
-    is_correct = user_answer == correct_answer
+
+    # 如果用户答案是选项格式（如 "a. xxx"），提取首字母
+    if len(user_answer) > 0 and user_answer[0].isalpha():
+        user_answer_first_char = user_answer[0]
+        if user_answer_first_char == correct_answer:
+            is_correct = True
+        else:
+            is_correct = user_answer == correct_answer
+    else:
+        is_correct = user_answer == correct_answer
     score = question.score if is_correct else 0
     
     return PracticeResponse(

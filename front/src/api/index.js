@@ -484,3 +484,285 @@ export function getEvaluationMetrics() {
     method: 'get'
   })
 }
+
+
+// ==================== 学习进度追踪 ====================
+
+// 记录学习进度
+export function createProgress(data) {
+  return request({
+    url: '/learning-progress/detail',
+    method: 'post',
+    data
+  })
+}
+
+// 获取课程学习进度
+export function getCourseProgress(courseId, chapterId) {
+  return request({
+    url: '/learning-progress/detail/' + courseId,
+    method: 'get',
+    params: { chapter_id: chapterId }
+  })
+}
+
+// 获取学习进度概览
+export function getProgressOverview() {
+  return request({
+    url: '/learning-progress/overview',
+    method: 'get'
+  })
+}
+
+// 更新学习进度
+export function updateProgress(progressId, data) {
+  return request({
+    url: '/learning-progress/detail/' + progressId,
+    method: 'put',
+    data
+  })
+}
+
+// 学习打卡
+export function checkin(data) {
+  return request({
+    url: '/learning-progress/checkin',
+    method: 'post',
+    data
+  })
+}
+
+// 获取打卡统计
+export function getCheckinStats() {
+  return request({
+    url: '/learning-progress/checkin/stats',
+    method: 'get'
+  })
+}
+
+// 获取打卡历史
+export function getCheckinHistory(limit) {
+  return request({
+    url: '/learning-progress/checkin/history',
+    method: 'get',
+    params: { limit }
+  })
+}
+
+
+
+// ==================== 错题本 ====================
+
+// 添加错题
+export function addWrongQuestion(data) {
+  return request({
+    url: '/wrong-questions/',
+    method: 'post',
+    data
+  })
+}
+
+// 获取错题列表
+export function getWrongQuestions(params) {
+  return request({
+    url: '/wrong-questions/',
+    method: 'get',
+    params
+  })
+}
+
+// 获取错题统计
+export function getWrongQuestionStats() {
+  return request({
+    url: '/wrong-questions/stats',
+    method: 'get'
+  })
+}
+
+// 更新错题
+export function updateWrongQuestion(wrongId, data) {
+  return request({
+    url: '/wrong-questions/' + wrongId,
+    method: 'put',
+    data
+  })
+}
+
+// 删除错题
+export function deleteWrongQuestion(wrongId) {
+  return request({
+    url: '/wrong-questions/' + wrongId,
+    method: 'delete'
+  })
+}
+
+// 练习错题
+export function practiceWrongQuestion(wrongId, userAnswer) {
+  return request({
+    url: '/wrong-questions/practice/' + wrongId,
+    method: 'post',
+    data: { user_answer: userAnswer }
+  })
+}
+
+
+
+// ==================== 学习笔记 ====================
+
+export function createNote(data) {
+  return request({
+    url: '/notes/',
+    method: 'post',
+    data
+  })
+}
+
+export function getNotes(params) {
+  return request({
+    url: '/notes/',
+    method: 'get',
+    params
+  })
+}
+
+export function getNote(noteId) {
+  return request({
+    url: '/notes/' + noteId,
+    method: 'get'
+  })
+}
+
+export function updateNote(noteId, data) {
+  return request({
+    url: '/notes/' + noteId,
+    method: 'put',
+    data
+  })
+}
+
+export function deleteNote(noteId) {
+  return request({
+    url: '/notes/' + noteId,
+    method: 'delete'
+  })
+}
+
+// ==================== 实时通知 ====================
+
+export function getNotifications(params) {
+  return request({
+    url: '/notifications/',
+    method: 'get',
+    params
+  })
+}
+
+export function markAsRead(notifyId) {
+  return request({
+    url: '/notifications/' + notifyId + '/read',
+    method: 'put'
+  })
+}
+
+export function markAllRead() {
+  return request({
+    url: '/notifications/read-all',
+    method: 'put'
+  })
+}
+
+export function getUnreadCount() {
+  return request({
+    url: '/notifications/unread-count',
+    method: 'get'
+  })
+}
+
+// ==================== 数据统计仪表板 ====================
+
+export function getDashboardOverview() {
+  return request({
+    url: '/dashboard/overview',
+    method: 'get'
+  })
+}
+
+export function getDashboardCourseProgress() {
+  return request({
+    url: '/dashboard/course-progress',
+    method: 'get'
+  })
+}
+
+
+
+// 加入学习课程
+export function enrollCourse(courseId) {
+  return request({
+    url: '/courses/' + courseId + '/enroll',
+    method: 'post'
+  })
+}
+
+// 取消学习课程
+export function unenrollCourse(courseId) {
+  return request({
+    url: '/courses/' + courseId + '/enroll',
+    method: 'delete'
+  })
+}
+
+// 检查是否已加入课程
+export function checkEnrollment(courseId) {
+  return request({
+    url: '/courses/' + courseId + '/enroll',
+    method: 'get'
+  })
+}
+
+// ==================== 漫画生成 ====================
+
+// 获取漫画风格列表
+export function getComicStyles() {
+  return request({
+    url: '/comic/styles',
+    method: 'get'
+  })
+}
+
+// 生成知识点漫画
+export function generateComic(data) {
+  return request({
+    url: '/comic/generate',
+    method: 'post',
+    data,
+    timeout: 300000  // 5分钟超时
+  })
+}
+
+// 获取漫画生成历史
+export function getComicHistory(params) {
+  return request({
+    url: '/comic/history',
+    method: 'get',
+    params
+  })
+}
+
+// 获取漫画详情
+export function getComicDetail(comicId) {
+  return request({
+    url: '/comic/' + comicId,
+    method: 'get',
+    timeout: 60000  // 60秒超时，漫画生成需要较长时间
+  })
+}
+
+// 删除漫画
+export function deleteComic(comicId) {
+  return request({
+    url: '/comic/' + comicId,
+    method: 'delete'
+  })
+}
+

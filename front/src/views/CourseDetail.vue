@@ -26,9 +26,29 @@
               </span>
             </div>
             
-            <el-button type="primary" size="large" class="enroll-btn">
+            <el-button
+              v-if="!isEnrolled"
+              type="primary"
+              size="large"
+              class="enroll-btn"
+              @click="handleEnroll"
+              :loading="enrolling"
+            >
               <el-icon><Plus /></el-icon>
               加入学习
+            </el-button>
+
+            <el-button
+              v-else
+              type="danger"
+              size="large"
+              class="enroll-btn"
+              @click="handleUnenroll"
+              :loading="enrolling"
+              plain
+            >
+              <el-icon><Minus /></el-icon>
+              退出学习
             </el-button>
           </div>
         </div>
@@ -74,25 +94,78 @@
         <el-button type="primary" @click="$router.push('/courses')">返回课程列表</el-button>
       </template>
     </el-result>
+
+    <!-- 浮动创建笔记按钮 -->
+    <el-button
+      v-if="course"
+      type="primary"
+      class="floating-note-btn"
+      @click="openNoteDialog"
+      circle
+      size="large"
+    >
+      <el-icon><Edit /></el-icon>
+    </el-button>
+
+    <!-- 创建笔记对话框 -->
+    <el-dialog v-model="noteDialogVisible" title="创建课程笔记" width="600px">
+      <el-form :model="noteForm" label-width="80px">
+        <el-form-item label="标题">
+          <el-input v-model="noteForm.title" placeholder="请输入笔记标题" />
+        </el-form-item>
+        <el-form-item label="内容">
+          <el-input v-model="noteForm.content" type="textarea" :rows="8" placeholder="记录您的学习心得..." />
+        </el-form-item>
+        <el-form-item label="笔记类型">
+          <el-select v-model="noteForm.note_type" placeholder="选择类型">
+            <el-option label="学习笔记" value="study_note" />
+            <el-option label="错题整理" value="wrong_answer_review" />
+            <el-option label="思考总结" value="thinking_summary" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关联课程">
+          <el-input :value="course?.title" disabled />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="noteDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveNote" :loading="savingNote">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { getCourseDetail, getChapters } from '../api'
-import { ElMessage } from 'element-plus'
-import { View, User, Plus, Document, VideoPlay } from '@element-plus/icons-vue'
+import { getCourseDetail, getChapters, enrollCourse, unenrollCourse, checkEnrollment, createNote } from '../api'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { View, User, Plus, Minus, Document, VideoPlay, Edit } from '@element-plus/icons-vue'
+import { useUserStore } from '../stores/user'
 
 const route = useRoute()
+const userStore = useUserStore()
 const loading = ref(true)
 const course = ref(null)
 const chapters = ref([])
 const activeChapter = ref(null)
+const enrolling = ref(false)
+const isEnrolled = ref(false)
+
+// Note dialog state
+const noteDialogVisible = ref(false)
+const savingNote = ref(false)
+const noteForm = ref({
+  title: '',
+  content: '',
+  note_type: 'study_note',
+  course_id: null
+})
 
 onMounted(async () => {
   await loadCourseDetail()
   await loadChapters()
+  checkEnrollStatus()
 })
 
 const loadCourseDetail = async () => {
@@ -148,6 +221,107 @@ const getLevelType = (level) => {
 const formatDuration = (seconds) => {
   const minutes = Math.floor(seconds / 60)
   return `${minutes}分钟`
+}
+
+const checkEnrollStatus = async () => {
+  try {
+    const result = await checkEnrollment(route.params.id)
+    isEnrolled.value = result.enrolled
+  } catch (error) {
+    // 未登录或检查失败，默认为未加入
+    isEnrolled.value = false
+  }
+}
+
+const handleEnroll = async () => {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录')
+    return
+  }
+
+  try {
+    enrolling.value = true
+    await enrollCourse(route.params.id)
+    ElMessage.success('加入学习成功！')
+    isEnrolled.value = true
+
+    // 更新课程学生数
+    if (course.value) {
+      course.value.student_count += 1
+    }
+  } catch (error) {
+    ElMessage.error('加入学习失败')
+  } finally {
+    enrolling.value = false
+  }
+}
+
+const handleUnenroll = async () => {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm('确定要退出学习该课程吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    enrolling.value = true
+    await unenrollCourse(route.params.id)
+    ElMessage.success('退出学习成功！')
+    isEnrolled.value = false
+
+    // 更新课程学生数
+    if (course.value && course.value.student_count > 0) {
+      course.value.student_count -= 1
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('退出学习失败')
+    }
+  } finally {
+    enrolling.value = false
+  }
+}
+
+const openNoteDialog = () => {
+  if (!course.value) return
+  noteForm.value.course_id = course.value.id
+  noteForm.value.title = `${course.value.title} - 学习笔记`
+  noteForm.value.content = ''
+  noteDialogVisible.value = true
+}
+
+const saveNote = async () => {
+  if (!noteForm.value.title || !noteForm.value.content) {
+    ElMessage.warning('请填写标题和内容')
+    return
+  }
+
+  try {
+    savingNote.value = true
+    await createNote({
+      ...noteForm.value,
+      course_id: course.value.id
+    })
+    ElMessage.success('笔记创建成功')
+    noteDialogVisible.value = false
+    // 重置表单
+    noteForm.value = {
+      title: '',
+      content: '',
+      note_type: 'study_note',
+      course_id: null
+    }
+  } catch (error) {
+    console.error('创建笔记失败:', error)
+    ElMessage.error('创建笔记失败')
+  } finally {
+    savingNote.value = false
+  }
 }
 </script>
 
@@ -274,5 +448,20 @@ const formatDuration = (seconds) => {
   .course-title {
     font-size: 24px;
   }
+}
+
+/* 浮动笔记按钮 */
+.floating-note-btn {
+  position: fixed;
+  bottom: 60px;
+  right: 60px;
+  z-index: 1000;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transition: all 0.3s;
+}
+
+.floating-note-btn:hover {
+  transform: scale(1.1);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
 }
 </style>
