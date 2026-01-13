@@ -20,7 +20,7 @@
                 v-model="comicForm.knowledge_point"
                 type="textarea"
                 :rows="3"
-                placeholder="例如：光合作用、牛顿第一定律、水的���环..."
+                placeholder="例如：光合作用、牛顿第一定律、水的循环..."
                 maxlength="500"
                 show-word-limit
               />

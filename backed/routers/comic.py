@@ -38,7 +38,7 @@ COMIC_STYLES = {
     ComicStyle.doraemon: {
         "name": "哆啦A梦风格",
         "description": "简单圆润的线条，明亮可爱的色彩，充满未来感的道具",
-        "system_prompt": "你是一位专业的漫画编剧，擅长用哆啦A梦风格创作教育漫画。风格特点：简单可爱、充满想象��、科学知识与趣味故事结合。",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用哆啦A梦风格创作教育漫画。风格特点：简单可爱、充满想象力、科学知识与趣味故事结合。",
         "style_prompt": "Doraemon manga style, simple round lines, bright cute colors, futuristic gadgets, children's educational manga, Japanese anime style",
         "negative_prompt": "realistic, dark, scary, violent, complex details"
     },
@@ -50,7 +50,7 @@ COMIC_STYLES = {
         "negative_prompt": "dark, scary, violent, sharp lines, industrial, urban"
     },
     ComicStyle.onepiece: {
-        "name": "海贼王���格",
+        "name": "海贼王风格",
         "description": "动态姿势，夸张表情，热血冒险氛围",
         "system_prompt": "你是一位专业的漫画编剧，擅长用海贼王风格创作教育漫画。风格特点：热血冒险、夸张表现、友情与努力的价值观。",
         "style_prompt": "One Piece manga style, dynamic poses, exaggerated expressions, adventure atmosphere, action-packed, Japanese shonen manga",
