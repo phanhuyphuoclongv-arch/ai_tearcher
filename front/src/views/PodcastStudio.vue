@@ -384,9 +384,13 @@ const volume = ref(80)
 const playbackRate = ref(1.0)
 const progressPercent = ref(0)
 
-// 浏览器TTS备用
-let speechSynthesis = null
-let utterance = null
+// 浏览器TTS备用 - 分段播放解决Chrome 15秒限制
+let currentUtterance = null
+let isTTSPlaying = false
+let ttsChunks = []
+let currentChunkIndex = 0
+let ttsKeepAliveTimer = null
+let ttsProgressTimer = null  // TTS进度更新定时器
 
 // 创建表单
 const createForm = ref({
@@ -456,7 +460,7 @@ const getToken = () => localStorage.getItem('token')
 const fetchPodcasts = async () => {
   loading.value = true
   try {
-    const response = await axios.get(`${API_BASE}/podcast/`, {
+    const response = await axios.get(`${API_BASE}/podcast-v2/`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     })
     podcasts.value = response.data.episodes || []
@@ -469,7 +473,7 @@ const fetchPodcasts = async () => {
 
 const fetchVoices = async () => {
   try {
-    const response = await axios.get(`${API_BASE}/podcast/voices`, {
+    const response = await axios.get(`${API_BASE}/podcast-v2/voices`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     })
     voices.value = response.data.voices || []
@@ -488,7 +492,7 @@ const fetchVoices = async () => {
 
 const fetchTemplates = async () => {
   try {
-    const response = await axios.get(`${API_BASE}/podcast/templates`, {
+    const response = await axios.get(`${API_BASE}/podcast-v2/templates`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     })
     templates.value = response.data.templates || {}
@@ -518,7 +522,7 @@ const createPodcast = async () => {
 
   creating.value = true
   try {
-    let endpoint = '/podcast/generate'
+    let endpoint = '/podcast-v2/generate'
     let payload = {
       source_type: form.sourceType,
       source_id: form.sourceType === 'custom' ? form.customContent : form.sourceId,
@@ -557,7 +561,7 @@ const deletePodcast = async (id) => {
       type: 'warning'
     })
 
-    await axios.delete(`${API_BASE}/podcast/${id}`, {
+    await axios.delete(`${API_BASE}/podcast-v2/${id}`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     })
 
@@ -583,6 +587,15 @@ const selectPodcast = (podcast) => {
   currentTime.value = 0
   progressPercent.value = 0
 
+  // 设置预估时长（从播客数据中获取）
+  if (podcast.duration_est_sec) {
+    duration.value = podcast.duration_est_sec
+  } else {
+    // 如果没有预估时长，根据文本长度估算（中文约240字/分钟）
+    const textLength = podcast.script_plain?.length || 0
+    duration.value = Math.ceil(textLength / 4) // 约4字/秒
+  }
+
   // 如果有音频URL，加载音频
   if (podcast.meta?.audio_url) {
     loadAudio(podcast.meta.audio_url)
@@ -607,21 +620,31 @@ const togglePlay = () => {
 }
 
 const startPlayback = () => {
-  // 优先使用音频文件
-  if (audioPlayer.value?.src) {
-    audioPlayer.value.play()
+  // 检查是否有真正可用的音频文件
+  const hasValidAudio = currentPodcast.value?.meta?.audio_url &&
+    audioPlayer.value?.src &&
+    audioPlayer.value.src !== '' &&
+    !audioPlayer.value.src.endsWith('/') &&
+    audioPlayer.value.readyState > 0  // 音频已加载
+
+  if (hasValidAudio) {
+    audioPlayer.value.play().catch(err => {
+      console.log('音频播放失败，使用TTS:', err)
+      startBrowserTTS()
+    })
     isPlaying.value = true
   } else {
-    // 降级到浏览器TTS
+    // 直接使用浏览器TTS
+    console.log('使用浏览器TTS播放')
     startBrowserTTS()
   }
 }
 
 const pausePlayback = () => {
-  if (audioPlayer.value?.src) {
+  if (audioPlayer.value?.src && audioPlayer.value.src !== '' && !audioPlayer.value.src.endsWith('/')) {
     audioPlayer.value.pause()
-  } else if (speechSynthesis) {
-    speechSynthesis.pause()
+  } else if (isTTSPlaying && window.speechSynthesis) {
+    window.speechSynthesis.pause()
   }
   isPlaying.value = false
 }
@@ -631,32 +654,166 @@ const stopPlayback = () => {
     audioPlayer.value.pause()
     audioPlayer.value.currentTime = 0
   }
-  if (speechSynthesis) {
-    speechSynthesis.cancel()
+  if (window.speechSynthesis) {
+    window.speechSynthesis.cancel()
   }
+  // 清理分段播放状态
+  stopTTSKeepAlive()
+  stopTTSProgress()
+  isTTSPlaying = false
+  currentUtterance = null
+  ttsChunks = []
+  currentChunkIndex = 0
   isPlaying.value = false
   currentTime.value = 0
   progressPercent.value = 0
 }
 
-const startBrowserTTS = () => {
-  if (!currentPodcast.value?.script_plain) return
+// 将文本分割成小段（每段约100字，避免Chrome 15秒限制）
+const splitTextToChunks = (text) => {
+  const chunks = []
+  // 按句子分割（句号、问号、感叹号、换行）
+  const sentences = text.split(/(?<=[。！？\n])/g).filter(s => s.trim())
 
-  if ('speechSynthesis' in window) {
-    speechSynthesis = window.speechSynthesis
-    utterance = new SpeechSynthesisUtterance(currentPodcast.value.script_plain)
-    utterance.lang = currentPodcast.value.language === 'en' ? 'en-US' : 'zh-CN'
-    utterance.rate = playbackRate.value
-    utterance.volume = volume.value / 100
-
-    utterance.onstart = () => { isPlaying.value = true }
-    utterance.onend = () => { isPlaying.value = false }
-    utterance.onerror = () => { isPlaying.value = false }
-
-    speechSynthesis.speak(utterance)
-  } else {
-    ElMessage.warning('您的浏览器不支持语音合成')
+  let currentChunk = ''
+  for (const sentence of sentences) {
+    if (currentChunk.length + sentence.length > 100) {
+      if (currentChunk) chunks.push(currentChunk.trim())
+      currentChunk = sentence
+    } else {
+      currentChunk += sentence
+    }
   }
+  if (currentChunk.trim()) chunks.push(currentChunk.trim())
+
+  return chunks.length > 0 ? chunks : [text]
+}
+
+// 播放下一个分段
+const playNextChunk = () => {
+  if (currentChunkIndex >= ttsChunks.length) {
+    // 所有分段播放完毕
+    stopTTSKeepAlive()
+    stopTTSProgress()
+    isTTSPlaying = false
+    isPlaying.value = false
+    progressPercent.value = 100
+    currentTime.value = duration.value
+    drawWaveform()
+    ElMessage.success('播放完成')
+    return
+  }
+
+  // 更新进度
+  updateTTSProgress()
+
+  const chunkText = ttsChunks[currentChunkIndex]
+  currentUtterance = new SpeechSynthesisUtterance(chunkText)
+  currentUtterance.lang = 'zh-CN'
+  currentUtterance.rate = playbackRate.value
+  currentUtterance.volume = volume.value / 100
+
+  currentUtterance.onend = () => {
+    currentChunkIndex++
+    // 继续播放下一段
+    if (isTTSPlaying) {
+      playNextChunk()
+    }
+  }
+
+  currentUtterance.onerror = (e) => {
+    if (e.error === 'interrupted' || e.error === 'canceled') {
+      // 被中断，不做处理
+      return
+    }
+    console.error('TTS错误:', e.error)
+    stopTTSKeepAlive()
+    stopTTSProgress()
+    isTTSPlaying = false
+    isPlaying.value = false
+  }
+
+  window.speechSynthesis.speak(currentUtterance)
+}
+
+// 更新TTS进度
+const updateTTSProgress = () => {
+  if (ttsChunks.length > 0) {
+    progressPercent.value = (currentChunkIndex / ttsChunks.length) * 100
+    currentTime.value = Math.floor((currentChunkIndex / ttsChunks.length) * duration.value)
+    drawWaveform()
+  }
+}
+
+// 启动TTS进度定时器
+const startTTSProgress = () => {
+  stopTTSProgress()
+  ttsProgressTimer = setInterval(() => {
+    if (isTTSPlaying) {
+      updateTTSProgress()
+    }
+  }, 500)
+}
+
+// 停止TTS进度定时器
+const stopTTSProgress = () => {
+  if (ttsProgressTimer) {
+    clearInterval(ttsProgressTimer)
+    ttsProgressTimer = null
+  }
+}
+
+// Chrome TTS keep-alive（每10秒暂停/恢复一次防止被中断）
+const startTTSKeepAlive = () => {
+  stopTTSKeepAlive()
+  ttsKeepAliveTimer = setInterval(() => {
+    if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+      window.speechSynthesis.pause()
+      window.speechSynthesis.resume()
+    }
+  }, 10000)
+}
+
+const stopTTSKeepAlive = () => {
+  if (ttsKeepAliveTimer) {
+    clearInterval(ttsKeepAliveTimer)
+    ttsKeepAliveTimer = null
+  }
+}
+
+const startBrowserTTS = () => {
+  if (!currentPodcast.value?.script_plain) {
+    ElMessage.warning('播客内容为空，无法播放')
+    return
+  }
+
+  if (!('speechSynthesis' in window)) {
+    ElMessage.warning('您的浏览器不支持语音合成')
+    return
+  }
+
+  // 停止之前的播放
+  window.speechSynthesis.cancel()
+  stopTTSKeepAlive()
+  stopTTSProgress()
+
+  // 分割文本
+  const text = currentPodcast.value.script_plain
+  ttsChunks = splitTextToChunks(text)
+  currentChunkIndex = 0
+
+  console.log(`TTS分段播放: 共${ttsChunks.length}段`)
+
+  isTTSPlaying = true
+  isPlaying.value = true
+
+  // 启动keep-alive和进度更新
+  startTTSKeepAlive()
+  startTTSProgress()
+
+  // 开始播放第一段
+  playNextChunk()
+  ElMessage.success(`开始语音播放 (共${ttsChunks.length}段)`)
 }
 
 const skipBackward = () => {

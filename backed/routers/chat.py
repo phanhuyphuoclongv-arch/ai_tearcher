@@ -1,20 +1,42 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Body
 from sqlalchemy.orm import Session
 import uuid
 import time
 import json
 import base64
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from dataclasses import asdict
+from pydantic import BaseModel
 from database import get_db
 from models import User, ChatHistory
 from schemas.chat import ChatRequest, ChatResponse, ChatHistoryResponse, Citation
 from utils.auth import get_current_user
 from services.ai_service import ai_service
 from services.enhanced_rag_service import get_enhanced_rag_service
+from services.smart_chat_service import get_smart_chat_service
 from config import settings
 
 router = APIRouter(prefix="/chat", tags=["AI对话"])
+
+
+# ==================== 智能对话请求模型 ====================
+
+class SmartChatRequest(BaseModel):
+    """智能对话请求"""
+    question: str
+    depth: Optional[str] = None  # brief/standard/deep
+    enable_rag: bool = True
+    enable_review: bool = True
+    course_id: Optional[int] = None
+    session_id: Optional[str] = None
+
+
+class UserProfileUpdateRequest(BaseModel):
+    """用户画像更新请求"""
+    level: Optional[str] = None  # beginner/intermediate/advanced
+    purpose: Optional[str] = None  # learning/exam/interview/defense/research
+    style: Optional[str] = None  # concise/detailed/example_heavy/formula_friendly
+    preferred_depth: Optional[str] = None
 
 
 @router.post("/", response_model=ChatResponse, summary="AI对话")
@@ -95,6 +117,8 @@ async def chat(
     chat_history = ChatHistory(
         user_id=current_user.id,
         session_id=session_id,
+        conversation_id=session_id,  # 使用session_id作为conversation_id
+        role="user",
         question=request.question,
         answer=answer,
         course_id=request.course_id,
@@ -198,9 +222,26 @@ async def multimodal_chat(
             # 根据文件类型处理
             if file.content_type in ["text/plain", "text/markdown", "application/json"]:
                 file_info["content"] = content.decode("utf-8")
-            elif file.content_type == "application/pdf":
-                # PDF处理 - 简单提取文本
-                file_info["content"] = f"[PDF文件: {file.filename}]"
+            elif file.content_type == "application/pdf" or file.filename.endswith(".pdf"):
+                # PDF处理 - 使用pypdf提取文本
+                try:
+                    import io
+                    from pypdf import PdfReader
+                    pdf_reader = PdfReader(io.BytesIO(content))
+                    pdf_text = ""
+                    for page_num, page in enumerate(pdf_reader.pages):
+                        page_text = page.extract_text()
+                        if page_text:
+                            pdf_text += f"\n--- 第{page_num + 1}页 ---\n{page_text}"
+                    if pdf_text.strip():
+                        # 限制长度，避免过长
+                        if len(pdf_text) > 15000:
+                            pdf_text = pdf_text[:15000] + "\n\n...[内容过长，已截断]..."
+                        file_info["content"] = pdf_text
+                    else:
+                        file_info["content"] = f"[PDF文件: {file.filename} - 无法提取文本内容，可能是扫描版PDF]"
+                except Exception as pdf_error:
+                    file_info["content"] = f"[PDF文件: {file.filename} - 提取失败: {str(pdf_error)}]"
             elif "python" in (file.content_type or "") or file.filename.endswith((".py", ".js", ".java", ".cpp", ".c")):
                 file_info["content"] = content.decode("utf-8")
             else:
@@ -306,6 +347,8 @@ async def multimodal_chat(
     chat_history = ChatHistory(
         user_id=current_user.id,
         session_id=session_id,
+        conversation_id=session_id,  # 使用session_id作为conversation_id
+        role="user",
         question=question,
         answer=answer,
         tokens_used=0,
@@ -391,7 +434,7 @@ async def get_session_detail(
 
 @router.post("/summarize", summary="总结对话")
 async def summarize_chat(
-    session_id: str = Form(...),
+    session_id: str = Body(..., embed=True),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -430,3 +473,121 @@ async def summarize_chat(
         summary = f"生成总结时出错: {str(e)}"
 
     return {"summary": summary}
+
+
+# ==================== 智能对话端点 ====================
+
+@router.post("/smart", summary="智能对话（结构化输出）")
+async def smart_chat(
+    request: SmartChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    智能对话接口 - 支持问题分类、用户画像、两段式生成
+
+    特点：
+    - 自动识别问题类型（概念解释/对比分析/步骤流程/代码实现/题目讲解/面试答辩）
+    - 根据用户画像个性化回答
+    - 两段式生成（初稿+自检补全）
+    - 结构化输出（适合前端折叠面板展示）
+
+    参数：
+    - question: 用户问题
+    - depth: 回答深度 (brief/standard/deep)，不传则自动判断
+    - enable_rag: 是否启用RAG检索
+    - enable_review: 是否启用自检补全
+    - course_id: 课程ID（用于RAG）
+    - session_id: 会话ID
+    """
+    try:
+        smart_service = get_smart_chat_service(db)
+
+        response = await smart_service.chat(
+            question=request.question,
+            user_id=current_user.id,
+            depth=request.depth,
+            enable_rag=request.enable_rag,
+            enable_review=request.enable_review,
+            course_id=request.course_id,
+            session_id=request.session_id
+        )
+
+        # 保存对话记录
+        session_id = request.session_id or str(uuid.uuid4())
+        chat_history = ChatHistory(
+            user_id=current_user.id,
+            session_id=session_id,
+            conversation_id=session_id,  # 使用session_id作为conversation_id
+            role="user",
+            question=request.question,
+            answer=response.raw_content,
+            course_id=request.course_id,
+            tokens_used=0,
+            response_time=int(response.processing_time * 1000)
+        )
+        db.add(chat_history)
+        db.commit()
+
+        # 返回前端友好格式
+        return response.to_frontend_format()
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"智能对话失败: {str(e)}")
+
+
+@router.get("/smart/types", summary="获取问题类型列表")
+async def get_question_types(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """获取所有支持的问题类型"""
+    smart_service = get_smart_chat_service(db)
+    return {
+        "question_types": smart_service.get_question_types(),
+        "depth_options": smart_service.get_depth_options()
+    }
+
+
+@router.get("/profile", summary="获取用户学习画像")
+async def get_user_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """获取当前用户的学习画像"""
+    smart_service = get_smart_chat_service(db)
+    return smart_service.get_user_profile(current_user.id)
+
+
+@router.put("/profile", summary="更新用户学习画像")
+async def update_user_profile(
+    request: UserProfileUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    更新用户学习画像
+
+    参数：
+    - level: 用户水平 (beginner/intermediate/advanced)
+    - purpose: 学习目的 (learning/exam/interview/defense/research)
+    - style: 偏好风格 (concise/detailed/example_heavy/formula_friendly)
+    - preferred_depth: 偏好深度 (brief/standard/deep)
+    """
+    smart_service = get_smart_chat_service(db)
+
+    updates = {}
+    if request.level:
+        updates["level"] = request.level
+    if request.purpose:
+        updates["purpose"] = request.purpose
+    if request.style:
+        updates["style"] = request.style
+    if request.preferred_depth:
+        updates["preferred_depth"] = request.preferred_depth
+
+    if not updates:
+        raise HTTPException(status_code=400, detail="没有提供要更新的字段")
+
+    profile = await smart_service.update_user_profile(current_user.id, updates)
+    return {"message": "更新成功", "profile": profile}

@@ -2,7 +2,25 @@
   <div class="knowledge-graph-container">
     <!-- 左侧控制面板 -->
     <div class="sidebar">
-      <h3>知识图谱</h3>
+      <div class="sidebar-header">
+        <h3>
+          <el-icon><Share /></el-icon>
+          知识图谱
+        </h3>
+      </div>
+
+      <!-- 视图模式切换 -->
+      <div class="control-section">
+        <h4>视图模式</h4>
+        <el-radio-group v-model="viewMode" size="small" @change="switchView">
+          <el-radio-button label="graph">
+            <el-icon><Connection /></el-icon> 知识图谱
+          </el-radio-button>
+          <el-radio-button label="mindmap">
+            <el-icon><SetUp /></el-icon> 思维导图
+          </el-radio-button>
+        </el-radio-group>
+      </div>
 
       <!-- 课程选择 -->
       <div class="control-section">
@@ -15,6 +33,46 @@
             :value="course.id"
           />
         </el-select>
+      </div>
+
+      <!-- 思维导图主题输入（仅在思维导图模式显示） -->
+      <div class="control-section" v-if="viewMode === 'mindmap'">
+        <h4>思维导图主题</h4>
+        <el-input
+          v-model="mindmapTopic"
+          placeholder="输入主题，如：深度学习"
+          @keyup.enter="handleGenerateMindmap"
+        >
+          <template #append>
+            <el-button @click="handleGenerateMindmap" :loading="generating">
+              生成
+            </el-button>
+          </template>
+        </el-input>
+        <div class="depth-control">
+          <span>层级深度：</span>
+          <el-slider v-model="mindmapDepth" :min="2" :max="4" :step="1" show-stops />
+        </div>
+      </div>
+
+      <!-- 自定义文本输入（知识图谱模式） -->
+      <div class="control-section" v-if="viewMode === 'graph'">
+        <h4>自定义文本抽取</h4>
+        <el-input
+          v-model="customText"
+          type="textarea"
+          :rows="4"
+          placeholder="粘贴文本内容，AI将自动抽取知识图谱..."
+        />
+        <el-button
+          type="primary"
+          size="small"
+          @click="extractFromText"
+          :loading="extracting"
+          style="margin-top: 8px; width: 100%"
+        >
+          <el-icon><MagicStick /></el-icon> 抽取知识图谱
+        </el-button>
       </div>
 
       <!-- 搜索 -->
@@ -41,8 +99,8 @@
             class="search-item"
             @click="focusNode(entity)"
           >
-            <el-tag size="small" :type="getEntityTypeColor(entity.type)">
-              {{ entity.type }}
+            <el-tag size="small" :color="getEntityColor(entity.type)">
+              {{ getEntityTypeLabel(entity.type) }}
             </el-tag>
             <span>{{ entity.name }}</span>
           </div>
@@ -58,7 +116,7 @@
             <span class="stat-label">实体数</span>
           </div>
           <div class="stat-item">
-            <span class="stat-value">{{ graphData.edges?.length || 0 }}</span>
+            <span class="stat-value">{{ graphData.links?.length || graphData.edges?.length || 0 }}</span>
             <span class="stat-label">关系数</span>
           </div>
         </div>
@@ -73,50 +131,102 @@
           <span>节点大小</span>
           <el-slider v-model="nodeSize" :min="10" :max="50" />
         </div>
+        <div class="slider-option">
+          <span>斥力强度</span>
+          <el-slider v-model="repulsion" :min="100" :max="1000" :step="50" />
+        </div>
+      </div>
+
+      <!-- 图例 -->
+      <div class="control-section legend-section" v-if="viewMode === 'graph'">
+        <h4>实体类型图例</h4>
+        <div class="legend-items">
+          <div
+            v-for="(color, type) in entityColors"
+            :key="type"
+            class="legend-item"
+            @click="filterByType(type)"
+            :class="{ active: !filterTypes.length || filterTypes.includes(type) }"
+          >
+            <span class="legend-dot" :style="{ backgroundColor: color }"></span>
+            <span>{{ typeLabels[type] || type }}</span>
+          </div>
+        </div>
       </div>
 
       <!-- 操作按钮 -->
       <div class="control-section">
         <el-button type="primary" @click="loadGraph" :loading="loading">
-          刷新图谱
+          <el-icon><Refresh /></el-icon> 刷新图谱
         </el-button>
         <el-button @click="resetView">
-          重置视图
+          <el-icon><FullScreen /></el-icon> 重置视图
+        </el-button>
+        <el-button @click="exportGraph" :disabled="!graphData?.nodes?.length">
+          <el-icon><Download /></el-icon> 导出图片
         </el-button>
       </div>
     </div>
 
     <!-- 主内容区 - 图谱展示 -->
     <div class="main-content">
-      <div v-if="loading" class="loading-overlay">
-        <el-icon class="loading-icon"><Loading /></el-icon>
-        <span>加载知识图谱中...</span>
+      <div v-if="loading || generating || extracting" class="loading-overlay">
+        <div class="loading-content">
+          <el-icon class="loading-icon"><Loading /></el-icon>
+          <span>{{ loadingText }}</span>
+        </div>
       </div>
 
-      <div v-else-if="!graphData || !graphData.nodes?.length" class="empty-state">
-        <el-empty description="暂无知识图谱数据">
-          <el-button type="primary" @click="loadGraph">加载图谱</el-button>
+      <div v-else-if="!hasData" class="empty-state">
+        <el-empty :description="emptyDescription">
+          <template #image>
+            <div class="empty-icon">
+              <el-icon :size="80"><Share /></el-icon>
+            </div>
+          </template>
+          <div class="empty-actions">
+            <el-button type="primary" @click="loadGraph" v-if="selectedCourse">
+              生成课程知识图谱
+            </el-button>
+            <el-button type="primary" @click="showQuickStart = true" v-else>
+              快速开始
+            </el-button>
+          </div>
         </el-empty>
       </div>
 
-      <div v-else ref="chartRef" class="graph-chart"></div>
+      <div ref="chartRef" class="graph-chart" v-show="hasData && !loading"></div>
+
+      <!-- 布局切换按钮（思维导图模式） -->
+      <div class="layout-switcher" v-if="viewMode === 'mindmap' && hasData">
+        <el-radio-group v-model="treeLayout" size="small" @change="updateTreeLayout">
+          <el-radio-button label="LR">
+            <el-icon><Right /></el-icon> 水平
+          </el-radio-button>
+          <el-radio-button label="TB">
+            <el-icon><Bottom /></el-icon> 垂直
+          </el-radio-button>
+          <el-radio-button label="radial">
+            <el-icon><Aim /></el-icon> 放射
+          </el-radio-button>
+        </el-radio-group>
+      </div>
 
       <!-- 节点详情面板 -->
       <transition name="slide">
         <div v-if="selectedNode" class="node-detail-panel">
           <div class="panel-header">
-            <h3>{{ selectedNode.name }}</h3>
+            <div class="header-content">
+              <el-tag :color="getEntityColor(selectedNode.type)" effect="dark">
+                {{ getEntityTypeLabel(selectedNode.type) }}
+              </el-tag>
+              <h3>{{ selectedNode.name }}</h3>
+            </div>
             <el-button type="text" @click="selectedNode = null">
               <el-icon><Close /></el-icon>
             </el-button>
           </div>
           <div class="panel-content">
-            <div class="detail-item">
-              <span class="label">类型:</span>
-              <el-tag :type="getEntityTypeColor(selectedNode.type)">
-                {{ getEntityTypeLabel(selectedNode.type) }}
-              </el-tag>
-            </div>
             <div v-if="selectedNode.description" class="detail-item">
               <span class="label">描述:</span>
               <p>{{ selectedNode.description }}</p>
@@ -124,9 +234,46 @@
             <div v-if="selectedNode.importance" class="detail-item">
               <span class="label">重要度:</span>
               <el-progress
-                :percentage="selectedNode.importance * 100"
-                :stroke-width="8"
+                :percentage="selectedNode.importance * 10"
+                :stroke-width="10"
+                :color="getImportanceColor(selectedNode.importance)"
               />
+            </div>
+
+            <!-- 展开详情 -->
+            <div class="expand-section" v-if="!entityDetail">
+              <el-button
+                type="primary"
+                size="small"
+                @click="expandEntity"
+                :loading="expandingEntity"
+              >
+                <el-icon><InfoFilled /></el-icon> 获取详细信息
+              </el-button>
+            </div>
+
+            <!-- 详细信息 -->
+            <div v-if="entityDetail" class="entity-detail-content">
+              <div class="detail-item" v-if="entityDetail.definition">
+                <span class="label">定义:</span>
+                <p>{{ entityDetail.definition }}</p>
+              </div>
+              <div class="detail-item" v-if="entityDetail.key_points?.length">
+                <span class="label">要点:</span>
+                <ul>
+                  <li v-for="(point, idx) in entityDetail.key_points" :key="idx">{{ point }}</li>
+                </ul>
+              </div>
+              <div class="detail-item" v-if="entityDetail.examples?.length">
+                <span class="label">示例:</span>
+                <ul>
+                  <li v-for="(example, idx) in entityDetail.examples" :key="idx">{{ example }}</li>
+                </ul>
+              </div>
+              <div class="detail-item" v-if="entityDetail.learning_tips">
+                <span class="label">学习建议:</span>
+                <p class="tips">{{ entityDetail.learning_tips }}</p>
+              </div>
             </div>
 
             <!-- 相关实体 -->
@@ -139,8 +286,8 @@
                   class="related-item"
                   @click="focusNode(rel)"
                 >
-                  <el-tag size="small" :type="getEntityTypeColor(rel.type)">
-                    {{ rel.type }}
+                  <el-tag size="small" :color="getEntityColor(rel.type)">
+                    {{ getEntityTypeLabel(rel.type) }}
                   </el-tag>
                   <span>{{ rel.name }}</span>
                 </div>
@@ -162,7 +309,7 @@
                 :loading="ragLoading"
                 style="margin-top: 8px;"
               >
-                提问
+                <el-icon><ChatDotRound /></el-icon> 提问
               </el-button>
               <div v-if="ragAnswer" class="rag-answer">
                 <p>{{ ragAnswer }}</p>
@@ -172,45 +319,149 @@
         </div>
       </transition>
     </div>
+
+    <!-- 快速开始对话框 -->
+    <el-dialog v-model="showQuickStart" title="快速开始" width="500px">
+      <div class="quick-start-content">
+        <div class="quick-option" @click="quickStartOption('course')">
+          <el-icon :size="40"><Reading /></el-icon>
+          <h4>从课程生成</h4>
+          <p>选择一门课程，自动从课程文档中抽取知识图谱</p>
+        </div>
+        <div class="quick-option" @click="quickStartOption('text')">
+          <el-icon :size="40"><Document /></el-icon>
+          <h4>从文本抽取</h4>
+          <p>粘贴任意文本，AI自动识别实体和关系</p>
+        </div>
+        <div class="quick-option" @click="quickStartOption('mindmap')">
+          <el-icon :size="40"><SetUp /></el-icon>
+          <h4>生成思维导图</h4>
+          <p>输入主题，自动生成结构化思维导图</p>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Search, Loading, Close } from '@element-plus/icons-vue'
+import {
+  Search, Loading, Close, Share, Connection, SetUp, Refresh, FullScreen,
+  Download, MagicStick, Right, Bottom, Aim, InfoFilled, ChatDotRound,
+  Reading, Document
+} from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import {
   getCourses,
-  getConceptMap,
+  getKnowledgeGraph,
   searchKGEntities,
-  graphRAGQuery
+  graphRAGQuery,
+  extractKnowledgeGraph,
+  generateMindmap as generateMindmapApi,
+  expandKGEntity
 } from '@/api'
 
-// 状态
+// ==================== 状态定义 ====================
 const loading = ref(false)
+const generating = ref(false)
+const extracting = ref(false)
 const searching = ref(false)
 const ragLoading = ref(false)
+const expandingEntity = ref(false)
+
+const viewMode = ref('graph')  // graph | mindmap
+const treeLayout = ref('LR')   // LR | TB | radial
 const selectedCourse = ref(null)
 const courses = ref([])
 const graphData = ref(null)
+const mindmapData = ref(null)
+
 const searchQuery = ref('')
 const searchResults = ref([])
 const selectedNode = ref(null)
 const relatedEntities = ref([])
+const entityDetail = ref(null)
 const ragQuery = ref('')
 const ragAnswer = ref('')
+
+const customText = ref('')
+const mindmapTopic = ref('')
+const mindmapDepth = ref(3)
+
+const showQuickStart = ref(false)
+const filterTypes = ref([])
 
 // 显示选项
 const showLabels = ref(true)
 const showRelationLabels = ref(false)
 const nodeSize = ref(30)
+const repulsion = ref(300)
 
 // ECharts实例
 const chartRef = ref(null)
 let chartInstance = null
 
-// 初始化
+// ==================== 颜色和标签配置 ====================
+const entityColors = {
+  concept: '#5470c6',
+  term: '#91cc75',
+  algorithm: '#fac858',
+  model: '#ee6666',
+  tool: '#73c0de',
+  application: '#3ba272',
+  person: '#fc8452',
+  theory: '#9a60b4',
+  dataset: '#ea7ccc'
+}
+
+const typeLabels = {
+  concept: '概念',
+  term: '术语',
+  algorithm: '算法',
+  model: '模型',
+  tool: '工具',
+  application: '应用',
+  person: '人物',
+  theory: '理论',
+  dataset: '数据集'
+}
+
+const relationLabels = {
+  contains: '包含',
+  is_a: '是一种',
+  depends_on: '依赖',
+  prerequisite: '前置',
+  related_to: '相关',
+  used_for: '用于',
+  instance_of: '实例',
+  evolved_from: '演化自',
+  improves: '改进',
+  part_of: '属于'
+}
+
+// ==================== 计算属性 ====================
+const hasData = computed(() => {
+  if (viewMode.value === 'mindmap') {
+    return mindmapData.value && mindmapData.value.name
+  }
+  return graphData.value && graphData.value.nodes && graphData.value.nodes.length > 0
+})
+
+const loadingText = computed(() => {
+  if (generating.value) return 'AI正在生成思维导图...'
+  if (extracting.value) return 'AI正在抽取知识图谱...'
+  return '加载知识图谱中...'
+})
+
+const emptyDescription = computed(() => {
+  if (viewMode.value === 'mindmap') {
+    return '输入主题生成思维导图'
+  }
+  return selectedCourse.value ? '点击生成课程知识图谱' : '选择课程或输入文本生成知识图谱'
+})
+
+// ==================== 生命周期 ====================
 onMounted(async () => {
   try {
     const res = await getCourses()
@@ -218,37 +469,70 @@ onMounted(async () => {
   } catch (e) {
     console.error('获取课程列表失败:', e)
   }
+
+  window.addEventListener('resize', handleResize)
 })
 
 onUnmounted(() => {
   if (chartInstance) {
     chartInstance.dispose()
   }
+  window.removeEventListener('resize', handleResize)
 })
 
-// 监听显示选项变化
-watch([showLabels, showRelationLabels, nodeSize], () => {
-  if (graphData.value) {
-    renderGraph()
+// ==================== 监听器 ====================
+watch([showLabels, showRelationLabels, nodeSize, repulsion], () => {
+  if (hasData.value) {
+    renderChart()
   }
 })
 
-// 加载图谱数据
+watch(viewMode, () => {
+  selectedNode.value = null
+  entityDetail.value = null
+})
+
+// ==================== 方法 ====================
+const handleResize = () => {
+  if (chartInstance) {
+    chartInstance.resize()
+  }
+}
+
+const switchView = () => {
+  if (hasData.value) {
+    nextTick(() => renderChart())
+  }
+}
+
+// 加载图谱
 const loadGraph = async () => {
+  if (!selectedCourse.value && viewMode.value === 'graph') {
+    ElMessage.warning('请先选择课程')
+    return
+  }
+
   loading.value = true
   try {
-    const res = await getConceptMap({
-      course_id: selectedCourse.value
-    })
+    if (viewMode.value === 'graph') {
+      const res = await getKnowledgeGraph({ course_id: selectedCourse.value })
+      const data = res.data || res
+      graphData.value = {
+        nodes: data.nodes || [],
+        links: data.links || data.edges || [],
+        categories: data.categories || []
+      }
 
-    const data = res.data || res
-    graphData.value = {
-      nodes: data.nodes || [],
-      edges: data.edges || []
+      if (data.typeLabels) Object.assign(typeLabels, data.typeLabels)
+      if (data.relationLabels) Object.assign(relationLabels, data.relationLabels)
     }
 
     await nextTick()
-    renderGraph()
+    renderChart()
+
+    if (graphData.value?.nodes?.length) {
+      ElMessage.success(`加载成功：${graphData.value.nodes.length}个实体`)
+    }
   } catch (e) {
     console.error('加载图谱失败:', e)
     ElMessage.error('加载知识图谱失败')
@@ -257,73 +541,173 @@ const loadGraph = async () => {
   }
 }
 
-// 渲染图谱
-const renderGraph = () => {
-  if (!chartRef.value || !graphData.value) return
+// 从文本抽取知识图谱
+const extractFromText = async () => {
+  if (!customText.value || customText.value.trim().length < 50) {
+    ElMessage.warning('请输入至少50个字符的文本内容')
+    return
+  }
+
+  extracting.value = true
+  try {
+    const res = await extractKnowledgeGraph({
+      text: customText.value,
+      domain: '人工智能',
+      max_entities: 30
+    })
+
+    const data = res.data || res
+    if (data.graph) {
+      graphData.value = {
+        nodes: data.graph.nodes || [],
+        links: data.graph.links || [],
+        categories: data.graph.categories || []
+      }
+
+      await nextTick()
+      renderChart()
+
+      ElMessage.success(data.message || `成功抽取 ${data.entity_count} 个实体`)
+    }
+  } catch (e) {
+    console.error('抽取知识图谱失败:', e)
+    ElMessage.error('抽取知识图谱失败')
+  } finally {
+    extracting.value = false
+  }
+}
+
+// 生成思维导图
+const handleGenerateMindmap = async () => {
+  if (!mindmapTopic.value || mindmapTopic.value.trim().length < 2) {
+    ElMessage.warning('请输入有效的主题')
+    return
+  }
+
+  generating.value = true
+  try {
+    const res = await generateMindmapApi({
+      topic: mindmapTopic.value,
+      depth: mindmapDepth.value,
+      domain: '人工智能'
+    })
+
+    const data = res.data || res
+    if (data.mindmap) {
+      mindmapData.value = data.mindmap
+
+      await nextTick()
+      renderChart()
+
+      ElMessage.success(data.message || '思维导图生成成功')
+    }
+  } catch (e) {
+    console.error('生成思维导图失败:', e)
+    ElMessage.error('生成思维导图失败')
+  } finally {
+    generating.value = false
+  }
+}
+
+// 渲染图表
+const renderChart = () => {
+  if (!chartRef.value) return
 
   if (!chartInstance) {
     chartInstance = echarts.init(chartRef.value)
   }
 
+  let option
+  if (viewMode.value === 'mindmap' && mindmapData.value) {
+    option = getMindmapOption()
+  } else if (graphData.value) {
+    option = getGraphOption()
+  } else {
+    return
+  }
+
+  chartInstance.setOption(option, true)
+  bindChartEvents()
+}
+
+// 获取知识图谱配置
+const getGraphOption = () => {
   const nodes = graphData.value.nodes.map(node => ({
     id: String(node.id),
     name: node.name,
-    symbolSize: nodeSize.value * (node.importance || 0.5 + 0.5),
-    category: getEntityCategory(node.type),
+    symbolSize: nodeSize.value * ((node.importance || 5) / 5),
+    category: node.type || node.category,
     itemStyle: {
-      color: getEntityColor(node.type)
+      color: entityColors[node.type] || entityColors[node.category] || '#999',
+      shadowBlur: 10,
+      shadowColor: 'rgba(0, 0, 0, 0.3)'
     },
     label: {
-      show: showLabels.value
+      show: showLabels.value,
+      fontSize: 12,
+      color: '#333'
     },
     ...node
   }))
 
-  const edges = graphData.value.edges.map(edge => ({
-    source: String(edge.source),
-    target: String(edge.target),
-    value: edge.weight || 1,
-    lineStyle: {
-      width: (edge.weight || 0.5) * 3
-    },
-    label: {
-      show: showRelationLabels.value,
-      formatter: edge.type || ''
-    }
+  // 过滤类型
+  const filteredNodes = filterTypes.value.length
+    ? nodes.filter(n => filterTypes.value.includes(n.category))
+    : nodes
+
+  const nodeIds = new Set(filteredNodes.map(n => n.id))
+
+  const links = (graphData.value.links || graphData.value.edges || [])
+    .filter(link => nodeIds.has(String(link.source)) && nodeIds.has(String(link.target)))
+    .map(link => ({
+      source: String(link.source),
+      target: String(link.target),
+      value: link.value || link.type,
+      lineStyle: {
+        width: (link.weight || 1) * 2,
+        color: link.lineStyle?.color || '#aaa',
+        curveness: 0.2
+      },
+      label: {
+        show: showRelationLabels.value,
+        formatter: relationLabels[link.value] || link.value || '',
+        fontSize: 10
+      }
+    }))
+
+  const categories = Object.keys(entityColors).map(type => ({
+    name: type,
+    itemStyle: { color: entityColors[type] }
   }))
 
-  const categories = [
-    { name: 'concept' },
-    { name: 'term' },
-    { name: 'formula' },
-    { name: 'tool' },
-    { name: 'method' },
-    { name: 'other' }
-  ]
-
-  const option = {
+  return {
     tooltip: {
       trigger: 'item',
       formatter: (params) => {
         if (params.dataType === 'node') {
+          const typeLabel = typeLabels[params.data.type] || params.data.type || '未知'
           return `<strong>${params.data.name}</strong><br/>
-                  类型: ${params.data.type || '未知'}<br/>
-                  ${params.data.description ? '描述: ' + params.data.description.substring(0, 50) + '...' : ''}`
+                  类型: ${typeLabel}<br/>
+                  ${params.data.description ? '描述: ' + params.data.description.substring(0, 80) + '...' : ''}`
         }
-        return `${params.data.source} → ${params.data.target}`
+        const relLabel = relationLabels[params.data.value] || params.data.value || ''
+        return `${params.data.source} → ${params.data.target}<br/>关系: ${relLabel}`
       }
     },
     legend: {
       data: categories.map(c => c.name),
       orient: 'vertical',
       right: 10,
-      top: 20
+      top: 20,
+      formatter: (name) => typeLabels[name] || name
     },
+    animationDuration: 1500,
+    animationEasingUpdate: 'quinticInOut',
     series: [{
       type: 'graph',
       layout: 'force',
-      data: nodes,
-      links: edges,
+      data: filteredNodes,
+      links: links,
       categories: categories,
       roam: true,
       draggable: true,
@@ -335,25 +719,91 @@ const renderGraph = () => {
       edgeLabel: {
         show: showRelationLabels.value,
         fontSize: 10,
-        formatter: '{c}'
+        formatter: (params) => relationLabels[params.data.value] || ''
       },
       force: {
-        repulsion: 300,
+        repulsion: repulsion.value,
         gravity: 0.1,
-        edgeLength: [100, 200]
+        edgeLength: [80, 200],
+        layoutAnimation: true
       },
       emphasis: {
         focus: 'adjacency',
-        lineStyle: {
-          width: 4
-        }
+        lineStyle: { width: 4 },
+        itemStyle: { shadowBlur: 20 }
       }
     }]
   }
+}
 
-  chartInstance.setOption(option, true)
+// 获取思维导图配置
+const getMindmapOption = () => {
+  const data = mindmapData.value
 
-  // 点击事件
+  // 添加样式
+  const addStyle = (node, depth = 0) => {
+    const colors = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272']
+    node.itemStyle = {
+      color: colors[depth % colors.length],
+      borderColor: colors[depth % colors.length]
+    }
+    node.label = {
+      fontSize: Math.max(14 - depth * 2, 10),
+      color: depth === 0 ? '#fff' : '#333'
+    }
+    if (node.children) {
+      node.children.forEach(child => addStyle(child, depth + 1))
+    }
+    return node
+  }
+
+  const styledData = addStyle(JSON.parse(JSON.stringify(data)))
+
+  const baseOption = {
+    tooltip: { trigger: 'item' },
+    series: [{
+      type: 'tree',
+      data: [styledData],
+      symbolSize: 12,
+      label: {
+        position: treeLayout.value === 'radial' ? 'radial' : 'right',
+        verticalAlign: 'middle',
+        fontSize: 14
+      },
+      leaves: {
+        label: {
+          position: treeLayout.value === 'radial' ? 'radial' : 'right',
+          verticalAlign: 'middle'
+        }
+      },
+      expandAndCollapse: true,
+      initialTreeDepth: 3,
+      animationDuration: 550,
+      animationDurationUpdate: 750
+    }]
+  }
+
+  if (treeLayout.value === 'radial') {
+    baseOption.series[0].layout = 'radial'
+    baseOption.series[0].top = '10%'
+    baseOption.series[0].left = '10%'
+    baseOption.series[0].bottom = '10%'
+    baseOption.series[0].right = '10%'
+  } else {
+    baseOption.series[0].orient = treeLayout.value
+    baseOption.series[0].top = '5%'
+    baseOption.series[0].left = treeLayout.value === 'LR' ? '10%' : '50%'
+    baseOption.series[0].bottom = '5%'
+    baseOption.series[0].right = '15%'
+  }
+
+  return baseOption
+}
+
+// 绑定图表事件
+const bindChartEvents = () => {
+  if (!chartInstance) return
+
   chartInstance.off('click')
   chartInstance.on('click', (params) => {
     if (params.dataType === 'node') {
@@ -362,40 +812,48 @@ const renderGraph = () => {
   })
 }
 
+// 更新树布局
+const updateTreeLayout = () => {
+  if (hasData.value && viewMode.value === 'mindmap') {
+    renderChart()
+  }
+}
+
 // 选择节点
-const selectNode = async (node) => {
+const selectNode = (node) => {
   selectedNode.value = node
   relatedEntities.value = []
+  entityDetail.value = null
   ragAnswer.value = ''
   ragQuery.value = ''
 
-  // 从图谱数据中获取相关实体
-  if (graphData.value) {
+  // 获取相关实体
+  if (graphData.value && viewMode.value === 'graph') {
     const nodeId = String(node.id)
     const relatedIds = new Set()
 
-    graphData.value.edges.forEach(edge => {
-      if (String(edge.source) === nodeId) {
-        relatedIds.add(String(edge.target))
-      }
-      if (String(edge.target) === nodeId) {
-        relatedIds.add(String(edge.source))
-      }
+    const links = graphData.value.links || graphData.value.edges || []
+    links.forEach(link => {
+      if (String(link.source) === nodeId) relatedIds.add(String(link.target))
+      if (String(link.target) === nodeId) relatedIds.add(String(link.source))
     })
 
-    relatedEntities.value = graphData.value.nodes.filter(n =>
-      relatedIds.has(String(n.id))
-    ).slice(0, 10)
+    relatedEntities.value = graphData.value.nodes
+      .filter(n => relatedIds.has(String(n.id)))
+      .slice(0, 10)
   }
 }
 
 // 聚焦节点
 const focusNode = (entity) => {
   if (chartInstance && entity) {
-    chartInstance.dispatchAction({
-      type: 'focusNodeAdjacency',
-      dataIndex: graphData.value.nodes.findIndex(n => n.id === entity.id)
-    })
+    const idx = graphData.value?.nodes?.findIndex(n => n.id === entity.id)
+    if (idx >= 0) {
+      chartInstance.dispatchAction({
+        type: 'focusNodeAdjacency',
+        dataIndex: idx
+      })
+    }
     selectNode(entity)
   }
 }
@@ -416,27 +874,50 @@ const searchEntities = async () => {
     })
     searchResults.value = res.data || res || []
   } catch (e) {
-    console.error('搜索失败:', e)
     // 降级到本地搜索
     if (graphData.value) {
       const query = searchQuery.value.toLowerCase()
-      searchResults.value = graphData.value.nodes.filter(n =>
-        n.name.toLowerCase().includes(query)
-      ).slice(0, 10)
+      searchResults.value = graphData.value.nodes
+        .filter(n => n.name.toLowerCase().includes(query))
+        .slice(0, 10)
     }
   } finally {
     searching.value = false
   }
 }
 
+// 展开实体详情
+const expandEntity = async () => {
+  if (!selectedNode.value) return
+
+  expandingEntity.value = true
+  try {
+    const res = await expandKGEntity({
+      entity_name: selectedNode.value.name,
+      entity_type: selectedNode.value.type || 'concept',
+      domain: '人工智能'
+    })
+    entityDetail.value = res.data?.detail || res.detail || res
+  } catch (e) {
+    console.error('展开实体失败:', e)
+    ElMessage.error('获取详细信息失败')
+  } finally {
+    expandingEntity.value = false
+  }
+}
+
 // GraphRAG查询
 const askGraphRAG = async () => {
-  if (!ragQuery.value.trim() || !selectedNode.value) return
+  if (!ragQuery.value.trim()) return
 
   ragLoading.value = true
   try {
+    const query = selectedNode.value
+      ? `关于${selectedNode.value.name}: ${ragQuery.value}`
+      : ragQuery.value
+
     const res = await graphRAGQuery({
-      query: `关于${selectedNode.value.name}: ${ragQuery.value}`,
+      query: query,
       course_id: selectedCourse.value
     })
     ragAnswer.value = res.answer || res.data?.answer || '暂无答案'
@@ -451,55 +932,61 @@ const askGraphRAG = async () => {
 // 重置视图
 const resetView = () => {
   if (chartInstance) {
-    chartInstance.dispatchAction({
-      type: 'restore'
-    })
+    chartInstance.dispatchAction({ type: 'restore' })
   }
   selectedNode.value = null
+  entityDetail.value = null
+  filterTypes.value = []
+}
+
+// 导出图片
+const exportGraph = () => {
+  if (!chartInstance) return
+
+  const url = chartInstance.getDataURL({
+    type: 'png',
+    pixelRatio: 2,
+    backgroundColor: '#fff'
+  })
+
+  const link = document.createElement('a')
+  link.download = `knowledge-graph-${Date.now()}.png`
+  link.href = url
+  link.click()
+
+  ElMessage.success('图片导出成功')
+}
+
+// 按类型过滤
+const filterByType = (type) => {
+  const idx = filterTypes.value.indexOf(type)
+  if (idx >= 0) {
+    filterTypes.value.splice(idx, 1)
+  } else {
+    filterTypes.value.push(type)
+  }
+  renderChart()
+}
+
+// 快速开始选项
+const quickStartOption = (option) => {
+  showQuickStart.value = false
+  if (option === 'course') {
+    // 聚焦课程选择
+  } else if (option === 'text') {
+    viewMode.value = 'graph'
+  } else if (option === 'mindmap') {
+    viewMode.value = 'mindmap'
+  }
 }
 
 // 辅助函数
-const getEntityCategory = (type) => {
-  const categories = ['concept', 'term', 'formula', 'tool', 'method']
-  const index = categories.indexOf(type)
-  return index >= 0 ? index : 5
-}
-
-const getEntityColor = (type) => {
-  const colors = {
-    'concept': '#52c41a',
-    'term': '#1890ff',
-    'formula': '#722ed1',
-    'tool': '#fa8c16',
-    'method': '#eb2f96',
-    'example': '#13c2c2',
-    'person': '#faad14'
-  }
-  return colors[type] || '#909399'
-}
-
-const getEntityTypeColor = (type) => {
-  const colors = {
-    'concept': 'success',
-    'term': 'primary',
-    'formula': 'warning',
-    'tool': '',
-    'method': 'danger'
-  }
-  return colors[type] || 'info'
-}
-
-const getEntityTypeLabel = (type) => {
-  const labels = {
-    'concept': '概念',
-    'term': '术语',
-    'formula': '公式',
-    'tool': '工具',
-    'method': '方法',
-    'example': '示例',
-    'person': '人物'
-  }
-  return labels[type] || type
+const getEntityColor = (type) => entityColors[type] || '#909399'
+const getEntityTypeLabel = (type) => typeLabels[type] || type || '未知'
+const getImportanceColor = (importance) => {
+  if (importance >= 8) return '#67c23a'
+  if (importance >= 5) return '#e6a23c'
+  return '#909399'
 }
 </script>
 
@@ -507,39 +994,86 @@ const getEntityTypeLabel = (type) => {
 .knowledge-graph-container {
   display: flex;
   height: calc(100vh - 60px);
-  background: #f5f7fa;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
 }
 
 .sidebar {
-  width: 280px;
+  width: 300px;
   background: #fff;
   border-right: 1px solid #e4e7ed;
-  padding: 20px;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
 }
 
-.sidebar h3 {
-  margin: 0 0 20px 0;
-  color: #303133;
+.sidebar-header {
+  padding: 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+}
+
+.sidebar-header h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
 }
 
 .control-section {
-  margin-bottom: 24px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f0f0f0;
 }
 
 .control-section h4 {
   margin: 0 0 12px 0;
   color: #303133;
   font-size: 14px;
+  font-weight: 600;
 }
 
-.control-section .el-select {
+.control-section .el-select,
+.control-section .el-input {
   width: 100%;
+}
+
+.control-section .el-radio-group {
+  width: 100%;
+  display: flex;
+}
+
+.control-section .el-radio-button {
+  flex: 1;
+}
+
+.control-section :deep(.el-radio-button__inner) {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .control-section .el-checkbox {
   display: block;
   margin-bottom: 8px;
+}
+
+.depth-control {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.depth-control span {
+  font-size: 12px;
+  color: #606266;
+  white-space: nowrap;
+}
+
+.depth-control .el-slider {
+  flex: 1;
 }
 
 .slider-option {
@@ -549,22 +1083,30 @@ const getEntityTypeLabel = (type) => {
 .slider-option span {
   font-size: 12px;
   color: #606266;
+  display: block;
+  margin-bottom: 4px;
 }
 
 .search-results {
   margin-top: 12px;
-  max-height: 200px;
+  max-height: 180px;
   overflow-y: auto;
+  border: 1px solid #ebeef5;
+  border-radius: 4px;
 }
 
 .search-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px;
+  padding: 8px 12px;
   cursor: pointer;
-  border-radius: 4px;
   transition: background 0.2s;
+  border-bottom: 1px solid #f5f5f5;
+}
+
+.search-item:last-child {
+  border-bottom: none;
 }
 
 .search-item:hover {
@@ -573,23 +1115,64 @@ const getEntityTypeLabel = (type) => {
 
 .stats {
   display: flex;
-  gap: 20px;
+  gap: 24px;
 }
 
 .stat-item {
   text-align: center;
+  flex: 1;
+  padding: 12px;
+  background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+  border-radius: 8px;
 }
 
 .stat-value {
   display: block;
-  font-size: 24px;
-  font-weight: 600;
-  color: #52c41a;
+  font-size: 28px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .stat-label {
   font-size: 12px;
   color: #909399;
+  margin-top: 4px;
+}
+
+.legend-section .legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #f5f7fa;
+  border-radius: 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  opacity: 0.6;
+}
+
+.legend-item.active {
+  opacity: 1;
+  background: #e8f4ff;
+}
+
+.legend-item:hover {
+  opacity: 1;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
 }
 
 .control-section .el-button {
@@ -597,11 +1180,16 @@ const getEntityTypeLabel = (type) => {
   margin-bottom: 8px;
 }
 
+.control-section .el-button:last-child {
+  margin-bottom: 0;
+}
+
 /* 主内容区 */
 .main-content {
   flex: 1;
   position: relative;
   overflow: hidden;
+  background: #f8f9fa;
 }
 
 .loading-overlay {
@@ -611,16 +1199,19 @@ const getEntityTypeLabel = (type) => {
   right: 0;
   bottom: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.95);
   z-index: 10;
+}
+
+.loading-content {
+  text-align: center;
 }
 
 .loading-icon {
   font-size: 48px;
-  color: #52c41a;
+  color: #667eea;
   animation: spin 1s linear infinite;
   margin-bottom: 16px;
 }
@@ -637,9 +1228,29 @@ const getEntityTypeLabel = (type) => {
   justify-content: center;
 }
 
+.empty-icon {
+  color: #667eea;
+  opacity: 0.5;
+}
+
+.empty-actions {
+  margin-top: 16px;
+}
+
 .graph-chart {
   width: 100%;
   height: 100%;
+}
+
+.layout-switcher {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  z-index: 5;
+  background: #fff;
+  padding: 8px;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
 }
 
 /* 节点详情面板 */
@@ -647,33 +1258,43 @@ const getEntityTypeLabel = (type) => {
   position: absolute;
   top: 20px;
   right: 20px;
-  width: 320px;
+  width: 340px;
   max-height: calc(100% - 40px);
   background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  z-index: 10;
 }
 
 .panel-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   padding: 16px;
-  border-bottom: 1px solid #e4e7ed;
-  background: linear-gradient(135deg, #52c41a 0%, #95de64 100%);
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: #fff;
+}
+
+.header-content {
+  flex: 1;
+}
+
+.header-content .el-tag {
+  margin-bottom: 8px;
 }
 
 .panel-header h3 {
   margin: 0;
   font-size: 16px;
+  word-break: break-word;
 }
 
 .panel-header .el-button {
   color: #fff;
+  padding: 4px;
 }
 
 .panel-content {
@@ -690,19 +1311,50 @@ const getEntityTypeLabel = (type) => {
   display: block;
   font-size: 12px;
   color: #909399;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+  font-weight: 500;
 }
 
 .detail-item p {
   margin: 0;
   line-height: 1.6;
   color: #606266;
+  font-size: 14px;
+}
+
+.detail-item ul {
+  margin: 0;
+  padding-left: 20px;
+  color: #606266;
+}
+
+.detail-item li {
+  margin-bottom: 4px;
+  line-height: 1.5;
+}
+
+.detail-item .tips {
+  background: #f0f9eb;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border-left: 3px solid #67c23a;
+}
+
+.expand-section {
+  text-align: center;
+  padding: 12px 0;
+}
+
+.entity-detail-content {
+  border-top: 1px solid #ebeef5;
+  padding-top: 16px;
+  margin-top: 8px;
 }
 
 .related-section, .query-section {
-  margin-top: 20px;
+  margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid #ebeef5;
 }
 
 .related-section h4, .query-section h4 {
@@ -733,14 +1385,56 @@ const getEntityTypeLabel = (type) => {
 .rag-answer {
   margin-top: 12px;
   padding: 12px;
-  background: #f5f7fa;
-  border-radius: 4px;
+  background: linear-gradient(135deg, #667eea10 0%, #764ba210 100%);
+  border-radius: 8px;
   font-size: 14px;
   line-height: 1.6;
 }
 
 .rag-answer p {
   margin: 0;
+  color: #606266;
+}
+
+/* 快速开始对话框 */
+.quick-start-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.quick-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px;
+  border: 2px solid #ebeef5;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.3s;
+  text-align: center;
+}
+
+.quick-option:hover {
+  border-color: #667eea;
+  background: linear-gradient(135deg, #667eea10 0%, #764ba210 100%);
+  transform: translateY(-2px);
+}
+
+.quick-option .el-icon {
+  color: #667eea;
+  margin-bottom: 12px;
+}
+
+.quick-option h4 {
+  margin: 0 0 8px 0;
+  color: #303133;
+}
+
+.quick-option p {
+  margin: 0;
+  font-size: 13px;
+  color: #909399;
 }
 
 /* 动画 */
@@ -754,6 +1448,16 @@ const getEntityTypeLabel = (type) => {
 }
 
 /* 响应式 */
+@media (max-width: 1024px) {
+  .sidebar {
+    width: 260px;
+  }
+
+  .node-detail-panel {
+    width: 300px;
+  }
+}
+
 @media (max-width: 768px) {
   .knowledge-graph-container {
     flex-direction: column;
@@ -761,9 +1465,9 @@ const getEntityTypeLabel = (type) => {
 
   .sidebar {
     width: 100%;
+    max-height: 40vh;
     border-right: none;
     border-bottom: 1px solid #e4e7ed;
-    max-height: 300px;
   }
 
   .node-detail-panel {
@@ -771,6 +1475,13 @@ const getEntityTypeLabel = (type) => {
     max-height: 50%;
     bottom: 20px;
     top: auto;
+  }
+
+  .layout-switcher {
+    top: auto;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
   }
 }
 </style>

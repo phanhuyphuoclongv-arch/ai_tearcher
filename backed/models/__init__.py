@@ -253,9 +253,9 @@ class BlogPost(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, nullable=False, index=True)
     conversation_id = Column(String(100), index=True, comment="关联对话ID")
-    source_type = Column(Enum('chat', 'quiz_attempt', 'study_session'), nullable=False, comment="来源类型")
+    source_type = Column(Enum('chat', 'quiz_attempt', 'study_session', 'custom'), nullable=False, comment="来源类型")
     source_ref_id = Column(Integer, comment="来源记录ID")
-    blog_type = Column(Enum('study_notes', 'wrong_answer_review'), nullable=False, index=True, comment="博客类型")
+    blog_type = Column(Enum('study_notes', 'wrong_answer_review', 'custom'), nullable=False, index=True, comment="博客类型")
     title = Column(String(500), nullable=False)
     status = Column(Enum('draft', 'published'), default='draft', nullable=False, index=True)
     content_md = Column(Text, nullable=False, comment="Markdown内容")
@@ -287,7 +287,7 @@ class PodcastEpisode(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, nullable=False, index=True)
-    source_type = Column(Enum('chat', 'attempt', 'blog'), nullable=False, comment="来源类型")
+    source_type = Column(Enum('chat', 'attempt', 'blog', 'custom'), nullable=False, comment="来源类型")
     source_ref_id = Column(String(100), comment="来源记录ID")
     title = Column(String(500), nullable=False)
     script_md = Column(Text, nullable=False, comment="播客稿Markdown")
@@ -295,6 +295,7 @@ class PodcastEpisode(Base):
     duration_est_sec = Column(Integer, default=0, comment="估算时长秒")
     voice = Column(String(50), comment="语音选择")
     status = Column(Enum('draft', 'ready'), default='draft', nullable=False, index=True)
+    meta_json = Column(JSON, comment="元数据JSON(音色、音频URL等)")
     create_time = Column(DateTime, nullable=False, server_default=func.now())
     update_time = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 

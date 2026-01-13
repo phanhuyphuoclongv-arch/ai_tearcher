@@ -494,7 +494,7 @@ const analyzeResult = ref(null)
 // ==================== 生命周期 ====================
 onMounted(async () => {
   try {
-    const response = await axios.get(`${API_BASE}/course/`, {
+    const response = await axios.get(`${API_BASE}/courses/`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     })
     courses.value = response.data || []

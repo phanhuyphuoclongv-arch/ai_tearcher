@@ -10,12 +10,13 @@ import re
 from typing import Optional, List, Dict, Tuple
 from sqlalchemy.orm import Session
 from datetime import datetime
+from pathlib import Path
 
 from models import PodcastEpisode, ChatHistory, QuizAttempt, BlogPost
 from services.ai_service import AIService, normalize_llm_output
 from services.tts_service import (
     TTSService, VOICE_PROFILES, PODCAST_TEMPLATES,
-    VoiceProfile, TTSEngine
+    VoiceProfile, TTSEngine, AUDIO_DIR
 )
 
 
@@ -113,18 +114,6 @@ class PodcastServiceV2:
             )
 
         # 6. 保存到数据库
-        episode = PodcastEpisode(
-            user_id=user_id,
-            source_type=source_type,
-            source_ref_id=source_id,
-            title=title,
-            script_md=script_data["markdown"],
-            script_plain=script_data["plain_text"],
-            duration_est_sec=duration_sec,
-            voice=voice_host,
-            status='ready' if audio_url else 'draft'
-        )
-
         # 存储额外元数据
         episode_meta = {
             "template": template,
@@ -136,6 +125,19 @@ class PodcastServiceV2:
             "language": language,
             "speed": speed
         }
+
+        episode = PodcastEpisode(
+            user_id=user_id,
+            source_type=source_type,
+            source_ref_id=source_id,
+            title=title,
+            script_md=script_data["markdown"],
+            script_plain=script_data["plain_text"],
+            duration_est_sec=duration_sec,
+            voice=voice_host,
+            status='ready' if audio_url else 'draft',
+            meta_json=episode_meta  # 保存到数据库
+        )
 
         self.db.add(episode)
         self.db.commit()
@@ -150,19 +152,28 @@ class PodcastServiceV2:
     ) -> str:
         """获取源内容"""
         if source_type == "chat":
+            # 先尝试用conversation_id查询
             messages = self.db.query(ChatHistory).filter(
                 ChatHistory.conversation_id == source_id,
                 ChatHistory.user_id == user_id
             ).order_by(ChatHistory.create_time).all()
 
+            # 如果没找到，尝试用session_id查询（兼容旧数据）
             if not messages:
-                raise ValueError(f"对话不存在: {source_id}")
+                messages = self.db.query(ChatHistory).filter(
+                    ChatHistory.session_id == source_id,
+                    ChatHistory.user_id == user_id
+                ).order_by(ChatHistory.create_time).all()
+
+            if not messages:
+                raise ValueError(f"No messages found for conversation_id: {source_id}")
 
             content = ""
             for msg in messages:
-                if msg.role == 'user':
+                # 每条记录包含问答对，同时提取question和answer
+                if msg.question:
                     content += f"学生: {msg.question}\n"
-                elif msg.role == 'assistant':
+                if msg.answer:
                     content += f"AI助教: {msg.answer}\n"
             return content
 
@@ -331,6 +342,7 @@ class PodcastServiceV2:
         """生成双人对话音频"""
         audio_segments = []
         total_duration = 0
+        segment_files = []  # 保存分段文件路径用于合并
 
         for i, segment in enumerate(segments):
             voice_id = voice_host if segment["speaker"] == "host" else voice_guest
@@ -343,6 +355,8 @@ class PodcastServiceV2:
 
             if filename:
                 duration = self._estimate_duration(segment["text"], speed, "zh")
+                full_path = AUDIO_DIR / filename
+                segment_files.append(str(full_path))
                 audio_segments.append({
                     "index": i,
                     "speaker": segment["speaker"],
@@ -351,10 +365,48 @@ class PodcastServiceV2:
                 })
                 total_duration += duration
 
-        # TODO: 可以在这里合并音频文件
-        combined_url = audio_segments[0]["audio_url"] if audio_segments else None
+        # 合并所有音频分段为一个完整文件
+        combined_url = None
+        if segment_files:
+            combined_filename = f"podcast_{uuid.uuid4().hex}.mp3"
+            combined_path = AUDIO_DIR / combined_filename
+
+            try:
+                combined_url = await self._merge_audio_files(segment_files, str(combined_path))
+                if combined_url:
+                    combined_url = f"/static/audio/{combined_filename}"
+                    # 获取实际音频时长
+                    try:
+                        from pydub import AudioSegment
+                        combined_audio = AudioSegment.from_mp3(str(combined_path))
+                        total_duration = int(len(combined_audio) / 1000)  # 毫秒转秒
+                    except:
+                        pass
+            except Exception as e:
+                print(f"音频合并失败: {e}")
+                # 如果合并失败，使用第一个分段
+                combined_url = audio_segments[0]["audio_url"] if audio_segments else None
 
         return combined_url, audio_segments, total_duration
+
+    async def _merge_audio_files(self, file_paths: List[str], output_path: str) -> Optional[str]:
+        """合并多个音频文件为一个（纯Python实现，不依赖ffmpeg）"""
+        try:
+            # 方法1: 直接拼接MP3文件（简单但有效）
+            # MP3文件可以直接拼接，大多数播放器都能正确播放
+            with open(output_path, 'wb') as outfile:
+                for file_path in file_paths:
+                    if os.path.exists(file_path):
+                        with open(file_path, 'rb') as infile:
+                            outfile.write(infile.read())
+
+            # 计算合并后文件大小
+            file_size = os.path.getsize(output_path)
+            print(f"音频合并成功: {output_path}, 大小: {file_size/1024:.1f}KB")
+            return output_path
+        except Exception as e:
+            print(f"音频合并错误: {e}")
+            return None
 
     def _markdown_to_plain(self, markdown_text: str) -> str:
         """将Markdown转为纯文本"""

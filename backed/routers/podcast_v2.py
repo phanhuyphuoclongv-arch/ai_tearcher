@@ -31,7 +31,7 @@ from services.tts_service import TTSService, VOICE_PROFILES, PODCAST_TEMPLATES
 from config import settings
 from pathlib import Path
 
-router = APIRouter(prefix="/podcast", tags=["播客V2"])
+router = APIRouter(prefix="/podcast-v2", tags=["播客V2"])
 
 # 音频文件目录
 AUDIO_DIR = Path(__file__).parent.parent / "static" / "audio"
@@ -388,16 +388,19 @@ async def delete_episode(
 
 def _build_podcast_response(episode: PodcastEpisode, meta: dict = None) -> PodcastResponse:
     """构建播客响应"""
+    # 优先使用传入的meta，否则从数据库读取meta_json
+    meta_data = meta or getattr(episode, 'meta_json', None)
+
     podcast_meta = None
-    if meta:
+    if meta_data:
         podcast_meta = PodcastMeta(
-            template=meta.get('template'),
-            voice_host=meta.get('voice_host'),
-            voice_guest=meta.get('voice_guest'),
-            audio_url=meta.get('audio_url'),
-            is_dialogue=meta.get('is_dialogue', False),
-            language=meta.get('language', 'zh'),
-            speed=meta.get('speed', 'normal')
+            template=meta_data.get('template'),
+            voice_host=meta_data.get('voice_host'),
+            voice_guest=meta_data.get('voice_guest'),
+            audio_url=meta_data.get('audio_url'),
+            is_dialogue=meta_data.get('is_dialogue', False),
+            language=meta_data.get('language', 'zh'),
+            speed=meta_data.get('speed', 'normal')
         )
 
     return PodcastResponse(

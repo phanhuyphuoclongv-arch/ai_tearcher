@@ -19,7 +19,7 @@ class BlogGenerationService:
     def __init__(self, db: Session):
         self.db = db
         self.ai_service = AIService()
-        self.rag_service = EnhancedRAGService(db)
+        self.rag_service = EnhancedRAGService(db, self.ai_service)
 
     def generate_from_chat(
         self,
@@ -47,10 +47,18 @@ class BlogGenerationService:
         trace_id = str(uuid.uuid4())
 
         # Step 1: 读取对话消息
+        # 先尝试用conversation_id查询
         messages = self.db.query(ChatHistory).filter(
             ChatHistory.conversation_id == conversation_id,
             ChatHistory.user_id == user_id
         ).order_by(ChatHistory.create_time).all()
+
+        # 如果没找到，尝试用session_id查询（兼容旧数据）
+        if not messages:
+            messages = self.db.query(ChatHistory).filter(
+                ChatHistory.session_id == conversation_id,
+                ChatHistory.user_id == user_id
+            ).order_by(ChatHistory.create_time).all()
 
         if not messages:
             raise ValueError(f"No messages found for conversation_id: {conversation_id}")

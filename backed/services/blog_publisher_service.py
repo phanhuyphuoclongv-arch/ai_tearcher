@@ -103,14 +103,28 @@ class BlogPublisherService:
         """测试CSDN连接"""
         cookie = config.get('cookie')
         if not cookie:
+            print("[CSDN测试] Cookie为空")
             return False
 
         url = "https://blog-console-api.csdn.net/v1/user/info"
-        headers = {'Cookie': cookie}
+        headers = {
+            'Cookie': cookie,
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Referer': 'https://blog.csdn.net/',
+            'Accept': 'application/json, text/plain, */*',
+            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+            'Origin': 'https://blog.csdn.net'
+        }
 
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            response = await client.get(url, headers=headers)
-            return response.status_code == 200
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout, verify=False) as client:
+                response = await client.get(url, headers=headers)
+                print(f"[CSDN测试] 状态码: {response.status_code}")
+                print(f"[CSDN测试] 响应: {response.text[:200] if response.text else 'empty'}")
+                return response.status_code == 200
+        except Exception as e:
+            print(f"[CSDN测试] 异常: {type(e).__name__}: {str(e)}")
+            raise
 
     # ==================== 掘金 ====================
     async def _publish_to_juejin(self, blog_data: Dict[str, Any], config: Dict[str, Any]) -> Dict[str, Any]:

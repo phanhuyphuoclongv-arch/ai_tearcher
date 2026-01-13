@@ -32,6 +32,147 @@ def check_blog_feature_enabled():
         raise HTTPException(status_code=403, detail="博客功能未启用")
 
 
+# ==================== 列表接口（必须在参数化路由之前） ====================
+
+@router.get("/", response_model=BlogListResponse, summary="获取博客列表")
+async def list_blogs(
+    blog_type: str = None,
+    status: str = None,
+    limit: int = 20,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    获取当前用户的博客列表
+
+    - **blog_type**: 博客类型过滤 (study_notes/wrong_answer_review)
+    - **status**: 状态过滤 (draft/published)
+    - **limit**: 返回数量限制（默认20）
+    """
+    check_blog_feature_enabled()
+
+    blog_service = BlogGenerationService(db)
+    blogs = blog_service.list_blogs(
+        user_id=current_user.id,
+        blog_type=blog_type,
+        status=status,
+        limit=limit
+    )
+
+    return BlogListResponse(
+        total=len(blogs),
+        blogs=[BlogResponse.model_validate(blog) for blog in blogs]
+    )
+
+
+# ==================== 生成接口 ====================
+
+@router.post("/generate", summary="自定义内容生成博客")
+async def generate_blog(
+    topic: str = Body(...),
+    content: str = Body(default=""),
+    style: str = Body(default="tutorial"),
+    language: str = Body(default="zh"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    从自定义主题和内容生成博客
+
+    - **topic**: 博客主题
+    - **content**: 内容要点（可选）
+    - **style**: 博客风格 (tutorial/technical/experience/beginner/comparison)
+    - **language**: 语言 (zh/en)
+    """
+    check_blog_feature_enabled()
+
+    if not topic:
+        raise HTTPException(status_code=400, detail="请输入博客主题")
+
+    try:
+        blog_service = BlogGenerationService(db)
+
+        # 构建生成提示
+        style_prompts = {
+            'tutorial': '教程式风格，步骤清晰，适合初学者',
+            'technical': '技术分析风格，深度解读，适合专业人士',
+            'experience': '经验分享风格，实战总结，注重实用性',
+            'beginner': '入门指南风格，通俗易懂，循序渐进',
+            'comparison': '对比评测风格，客观分析，多角度比较'
+        }
+
+        prompt = f"""请根据以下主题生成一篇高质量的技术博客文章：
+
+主题：{topic}
+
+{f'内容要点：{content}' if content else ''}
+
+风格要求：{style_prompts.get(style, style_prompts['tutorial'])}
+
+语言：{'中文' if language == 'zh' else 'English'}
+
+请生成包含以下部分的完整博客：
+1. 引人入胜的标题
+2. 简介/背景
+3. 主要内容（分章节）
+4. 代码示例（如适用）
+5. 总结
+
+请使用Markdown格式输出。"""
+
+        # 调用AI生成
+        from services.ai_service import AIService
+        ai_service = AIService()
+        generated_content, _ = await ai_service.chat_async(
+            question=prompt,
+            system_prompt="你是一位专业的技术博客作者，擅长撰写清晰、有深度的技术文章。"
+        )
+
+        # 提取标题（假设第一行是标题）
+        lines = generated_content.strip().split('\n')
+        title = topic
+        for line in lines:
+            if line.startswith('# '):
+                title = line[2:].strip()
+                break
+
+        # 保存到数据库
+        from models import BlogPost
+        import uuid
+
+        blog_post = BlogPost(
+            user_id=current_user.id,
+            source_type="custom",
+            blog_type="custom",
+            title=title,
+            status="draft",
+            content_md=generated_content,
+            trace_id=str(uuid.uuid4()),
+            generation_params={
+                "topic": topic,
+                "style": style,
+                "language": language
+            }
+        )
+        db.add(blog_post)
+        db.commit()
+        db.refresh(blog_post)
+
+        return {
+            "blog": {
+                "id": blog_post.id,
+                "title": blog_post.title,
+                "content": blog_post.content_md,
+                "status": blog_post.status,
+                "create_time": blog_post.create_time
+            },
+            "message": "博客生成成功"
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"博客生成失败: {str(e)}")
+
+
 @router.post("/generate_from_chat", response_model=BlogGenerationResponse, summary="从聊天历史生成博客")
 async def generate_from_chat(
     request: GenerateFromChatRequest,
@@ -224,37 +365,6 @@ async def publish_blog(
         raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
 
 
-@router.get("/", response_model=BlogListResponse, summary="获取博客列表")
-async def list_blogs(
-    blog_type: str = None,
-    status: str = None,
-    limit: int = 20,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """
-    获取当前用户的博客列表
-
-    - **blog_type**: 博客类型过滤 (study_notes/wrong_answer_review)
-    - **status**: 状态过滤 (draft/published)
-    - **limit**: 返回数量限制（默认20）
-    """
-    check_blog_feature_enabled()
-
-    blog_service = BlogGenerationService(db)
-    blogs = blog_service.list_blogs(
-        user_id=current_user.id,
-        blog_type=blog_type,
-        status=status,
-        limit=limit
-    )
-
-    return BlogListResponse(
-        total=len(blogs),
-        blogs=[BlogResponse.model_validate(blog) for blog in blogs]
-    )
-
-
 @router.delete("/{blog_id}", summary="删除博客")
 async def delete_blog(
     blog_id: int,
@@ -340,13 +450,19 @@ async def test_platform_connection(
     - **platform**: 平台标识
     - **config**: 平台配置信息
     """
+    import traceback
+    print(f"[平台测试] 平台: {platform}")
+    print(f"[平台测试] 配置keys: {list(config.keys()) if config else 'None'}")
+
     supported_platforms = ['csdn', 'juejin', 'zhihu', 'notion', 'github', 'telegram']
     if platform not in supported_platforms:
         raise HTTPException(status_code=400, detail=f"不支持的平台: {platform}")
 
     try:
         publisher = get_blog_publisher_service()
+        print(f"[平台测试] 开始测试连接...")
         success = await publisher.test_connection(platform, config)
+        print(f"[平台测试] 测试结果: {success}")
 
         if success:
             return {'success': True, 'message': '连接测试成功'}
@@ -354,6 +470,9 @@ async def test_platform_connection(
             raise HTTPException(status_code=400, detail="连接测试失败，请检查配置")
 
     except ValueError as e:
+        print(f"[平台测试] ValueError: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        print(f"[平台测试] Exception: {type(e).__name__}: {str(e)}")
+        print(f"[平台测试] Traceback: {traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=f"测试失败: {str(e)}")

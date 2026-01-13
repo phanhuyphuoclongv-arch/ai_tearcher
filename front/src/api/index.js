@@ -451,7 +451,56 @@ export function graphRAGQuery(data) {
   return request({
     url: '/knowledge-graph/query',
     method: 'post',
-    data
+    data,
+    timeout: 60000
+  })
+}
+
+// 从文本抽取知识图谱
+export function extractKnowledgeGraph(data) {
+  return request({
+    url: '/knowledge-graph/extract',
+    method: 'post',
+    data,
+    timeout: 120000
+  })
+}
+
+// 生成思维导图
+export function generateMindmap(data) {
+  return request({
+    url: '/knowledge-graph/mindmap',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 展开实体详情
+export function expandKGEntity(data) {
+  return request({
+    url: '/knowledge-graph/expand',
+    method: 'post',
+    data,
+    timeout: 30000
+  })
+}
+
+// 获取课程知识图谱
+export function getCourseKnowledgeGraph(courseId, params) {
+  return request({
+    url: `/knowledge-graph/course/${courseId}`,
+    method: 'get',
+    params,
+    timeout: 120000
+  })
+}
+
+// 获取实体和关系类型
+export function getKGTypes() {
+  return request({
+    url: '/knowledge-graph/types',
+    method: 'get'
   })
 }
 
@@ -484,7 +533,6 @@ export function getEvaluationMetrics() {
     method: 'get'
   })
 }
-
 
 // ==================== 学习进度追踪 ====================
 
@@ -763,6 +811,43 @@ export function deleteComic(comicId) {
   return request({
     url: '/comic/' + comicId,
     method: 'delete'
+  })
+}
+
+// ==================== 智能对话系统 ====================
+
+// 智能对话（结构化输出）
+export function smartChat(data) {
+  return request({
+    url: '/chat/smart',
+    method: 'post',
+    data,
+    timeout: 120000
+  })
+}
+
+// 获取问题类型和深度选项
+export function getChatTypes() {
+  return request({
+    url: '/chat/smart/types',
+    method: 'get'
+  })
+}
+
+// 获取用户学习画像
+export function getUserProfile() {
+  return request({
+    url: '/chat/profile',
+    method: 'get'
+  })
+}
+
+// 更新用户学习画像
+export function updateUserProfile(data) {
+  return request({
+    url: '/chat/profile',
+    method: 'put',
+    data
   })
 }
 

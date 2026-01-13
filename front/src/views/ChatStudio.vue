@@ -21,7 +21,7 @@
     <!-- 主内容区 -->
     <div class="studio-content">
       <!-- 左侧：对话区 -->
-      <div class="chat-panel">
+      <div :class="['chat-panel', { 'panel-collapsed': sidePanelCollapsed }]">
         <!-- 对话消息区 -->
         <div class="chat-messages" ref="messagesRef">
           <!-- 欢迎信息 -->
@@ -814,7 +814,7 @@ const generateOutput = async (type) => {
         payload = { conversation_id: sessionId.value, style: 'tutorial', language: 'zh' }
         break
       case 'podcast':
-        endpoint = '/podcast/generate'
+        endpoint = '/podcast-v2/generate'
         payload = { source_type: 'chat', source_id: sessionId.value, template: 'lecture', language: 'zh' }
         break
       case 'mindmap':
@@ -1127,6 +1127,7 @@ const scrollToBottom = () => {
   display: flex;
   gap: 20px;
   min-height: 0;
+  position: relative;
 }
 
 /* 对话面板 */
@@ -1138,6 +1139,12 @@ const scrollToBottom = () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  margin-right: 340px; /* 为固定侧边面板留出空间 */
+  transition: margin-right 0.3s;
+}
+
+.chat-panel.panel-collapsed {
+  margin-right: 60px;
 }
 
 .chat-messages {
@@ -1578,7 +1585,7 @@ const scrollToBottom = () => {
   text-align: right;
 }
 
-/* 侧边面板 */
+/* 侧边面板 - 固定定位 */
 .side-panel {
   width: 320px;
   background: #fff;
@@ -1586,11 +1593,17 @@ const scrollToBottom = () => {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
   display: flex;
   flex-direction: column;
-  position: relative;
-  transition: width 0.3s;
+  position: fixed;
+  right: 24px;
+  top: 164px; /* header高度 + padding */
+  bottom: 24px;
+  transition: width 0.3s, right 0.3s;
+  z-index: 100;
 }
 
-.side-panel.collapsed { width: 40px; }
+.side-panel.collapsed {
+  width: 40px;
+}
 
 .panel-toggle {
   position: absolute;
@@ -1778,9 +1791,26 @@ const scrollToBottom = () => {
 
 /* 响应式 */
 @media (max-width: 1200px) {
-  .studio-content { flex-direction: column; }
-  .side-panel { width: 100%; }
-  .side-panel.collapsed { width: 100%; height: 40px; }
+  .chat-panel {
+    margin-right: 0;
+  }
+  .chat-panel.panel-collapsed {
+    margin-right: 0;
+  }
+  .side-panel {
+    position: fixed;
+    right: 12px;
+    top: auto;
+    bottom: 12px;
+    width: 300px;
+    max-height: 60vh;
+    border-radius: 12px;
+  }
+  .side-panel.collapsed {
+    width: 40px;
+    height: 40px;
+    max-height: 40px;
+  }
   .feature-cards { grid-template-columns: repeat(2, 1fr); }
 }
 
@@ -1789,6 +1819,16 @@ const scrollToBottom = () => {
   .studio-header { flex-direction: column; gap: 12px; text-align: center; }
   .feature-cards { grid-template-columns: 1fr; }
   .message-body { max-width: 85%; }
+  .side-panel {
+    right: 8px;
+    bottom: 8px;
+    width: calc(100% - 16px);
+    max-height: 50vh;
+  }
+  .side-panel.collapsed {
+    width: 40px;
+    height: 40px;
+  }
 }
 
 /* 滚动条 */

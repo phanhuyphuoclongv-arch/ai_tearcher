@@ -430,7 +430,12 @@ const fetchBlogs = async () => {
     const response = await axios.get(`${API_BASE}/blog/`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     })
-    blogs.value = response.data.blogs || response.data || []
+    // 映射后端字段名到前端使用的字段名
+    const rawBlogs = response.data.blogs || response.data || []
+    blogs.value = rawBlogs.map(blog => ({
+      ...blog,
+      content: blog.content_md || blog.content || ''  // 兼容 content_md 和 content
+    }))
   } catch (error) {
     console.error('获取博客列表失败:', error)
   } finally {
@@ -502,7 +507,11 @@ const deleteBlog = async (id) => {
 
 // ==================== 多平台发布 ====================
 const selectBlog = (blog) => {
-  currentBlog.value = blog
+  // 确保 content 字段存在（兼容 content_md）
+  currentBlog.value = {
+    ...blog,
+    content: blog.content_md || blog.content || ''
+  }
   publishResults.value = []
 }
 

@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from config import settings
-from routers import auth, chat, knowledge, course, question, user_management, study, blog, podcast, roleplay, discover, concept_map, multimodal, agent, socratic, evaluation, learning_progress, wrong_questions, notes, notifications, dashboard, comic
+from routers import auth, chat, knowledge, course, question, user_management, study, blog, podcast, roleplay, discover, concept_map, multimodal, agent, socratic, evaluation, learning_progress, wrong_questions, notes, notifications, dashboard, comic, knowledge_graph
 from routers import podcast_v2
 
 app = FastAPI(
@@ -52,6 +52,7 @@ app.include_router(notes.router, prefix=settings.API_PREFIX)  # 学习笔记
 app.include_router(notifications.router, prefix=settings.API_PREFIX)  # 实时通知
 app.include_router(dashboard.router, prefix=settings.API_PREFIX)  # 数据统计仪表板
 app.include_router(comic.router, prefix=settings.API_PREFIX)  # 漫画生成功能
+app.include_router(knowledge_graph.router, prefix=settings.API_PREFIX)  # 知识图谱功能
 
 
 @app.get("/")

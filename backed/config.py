@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     # 应用配置
     DEBUG: bool = True
     API_PREFIX: str = "/api/v1"
-    CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
+    CORS_ORIGINS: str = "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:3000"
 
     # Feature Flags (Agentic RAG)
     ENABLE_ENHANCED_RAG: bool = True

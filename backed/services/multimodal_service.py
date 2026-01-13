@@ -98,6 +98,8 @@ class MultimodalService:
         "glm-4v",
         "claude-3-opus",
         "claude-3-sonnet",
+        "claude-3-5-sonnet",
+        "claude-sonnet-4-5-20250929",
     ]
 
     def __init__(self, model_name: Optional[str] = None):
@@ -112,7 +114,11 @@ class MultimodalService:
         self.base_url = getattr(settings, 'OPENAI_BASE_URL', 'https://api.openai.com/v1')
         self.timeout = 120.0  # 多模态请求需要更长超时
 
-        logger.info(f"MultimodalService initialized with model: {self.model_name}")
+        # 检查API Key是否配置
+        if not self.api_key:
+            logger.warning("OPENAI_API_KEY未配置，多模态功能将无法正常使用")
+
+        logger.info(f"MultimodalService initialized with model: {self.model_name}, base_url: {self.base_url}")
 
     def _build_image_content(self, image_input: ImageInput) -> Dict[str, Any]:
         """构建图片内容格式（OpenAI Vision API格式）"""
@@ -174,6 +180,11 @@ class MultimodalService:
         Returns:
             (响应文本, 元数据)
         """
+        # 检查API Key是否配置
+        if not self.api_key:
+            logger.error("OPENAI_API_KEY未配置，无法调用多模态API")
+            raise RuntimeError("多模态功能未配置：请在.env文件中设置OPENAI_API_KEY")
+
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json"
@@ -193,6 +204,21 @@ class MultimodalService:
                     headers=headers,
                     json=payload
                 )
+
+                # 处理HTTP错误
+                if response.status_code == 401:
+                    logger.error("API Key无效或已过期")
+                    raise RuntimeError("API Key无效，请检查OPENAI_API_KEY配置")
+                elif response.status_code == 403:
+                    logger.error("API访问被拒绝，可能是权限问题")
+                    raise RuntimeError("API访问被拒绝，请检查API Key权限")
+                elif response.status_code == 429:
+                    logger.error("API请求频率超限")
+                    raise RuntimeError("请求过于频繁，请稍后重试")
+                elif response.status_code == 503:
+                    logger.error("API服务暂时不可用")
+                    raise RuntimeError("AI服务暂时不可用，请稍后重试")
+
                 response.raise_for_status()
 
                 result = response.json()
@@ -210,8 +236,11 @@ class MultimodalService:
             logger.error("Vision API timeout")
             raise TimeoutError("多模态API请求超时，请稍后重试")
         except httpx.HTTPStatusError as e:
-            logger.error(f"Vision API HTTP error: {e.response.status_code}")
+            logger.error(f"Vision API HTTP error: {e.response.status_code}, response: {e.response.text[:500]}")
             raise RuntimeError(f"多模态API请求失败: {e.response.status_code}")
+        except httpx.ConnectError:
+            logger.error(f"无法连接到API服务器: {self.base_url}")
+            raise RuntimeError(f"无法连接到AI服务，请检查网络或API地址配置")
         except Exception as e:
             logger.error(f"Vision API error: {str(e)}")
             raise RuntimeError(f"多模态API调用异常: {str(e)}")
