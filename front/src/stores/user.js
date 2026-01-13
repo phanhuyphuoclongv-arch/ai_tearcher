@@ -1,10 +1,13 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { login, register, getUserInfo } from '../api'
 
 export const useUserStore = defineStore('user', () => {
   const token = ref(localStorage.getItem('token') || '')
   const userInfo = ref(JSON.parse(localStorage.getItem('user') || 'null'))
+
+  // 计算属性：是否已登录
+  const isLoggedIn = computed(() => !!token.value && !!userInfo.value)
 
   // 登录
   async function loginAction(loginData) {
@@ -55,6 +58,7 @@ export const useUserStore = defineStore('user', () => {
   return {
     token,
     userInfo,
+    isLoggedIn,
     loginAction,
     registerAction,
     fetchUserInfo,

@@ -86,6 +86,31 @@
             <span class="menu-text">知识图谱</span>
           </router-link>
 
+          <router-link to="/learning-progress" class="menu-item">
+            <el-icon class="menu-icon"><TrendCharts /></el-icon>
+            <span class="menu-text">学习进度</span>
+          </router-link>
+
+          <router-link to="/wrong-questions" class="menu-item">
+            <el-icon class="menu-icon"><DocumentCopy /></el-icon>
+            <span class="menu-text">错题本</span>
+          </router-link>
+
+          <router-link to="/notes" class="menu-item">
+            <el-icon class="menu-icon"><Edit /></el-icon>
+            <span class="menu-text">学习笔记</span>
+          </router-link>
+
+          <router-link to="/comic" class="menu-item">
+            <el-icon class="menu-icon"><PictureFilled /></el-icon>
+            <span class="menu-text">漫画生成</span>
+          </router-link>
+
+          <router-link to="/dashboard" class="menu-item">
+            <el-icon class="menu-icon"><DataAnalysis /></el-icon>
+            <span class="menu-text">数据统计</span>
+          </router-link>
+
           <router-link to="/knowledge" class="menu-item" v-if="isTeacherOrAdmin">
             <el-icon class="menu-icon"><FolderOpened /></el-icon>
             <span class="menu-text">知识库</span>
@@ -118,6 +143,7 @@ import {
   Reading,
   EditPen,
   Document,
+  DocumentCopy,
   Microphone,
   ChatLineRound,
   Connection,
@@ -127,8 +153,12 @@ import {
   ArrowDown,
   SwitchButton,
   Picture,
+  PictureFilled,
   QuestionFilled,
-  Share
+  Share,
+  TrendCharts,
+  Edit,
+  DataAnalysis
 } from '@element-plus/icons-vue'
 
 const route = useRoute()

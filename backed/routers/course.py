@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
-from models import User, Course, Chapter
+from models import User, Course, Chapter, UserCourse
 from schemas.course import (
     CourseCreate, CourseUpdate, CourseResponse,
     ChapterCreate, ChapterResponse
@@ -157,5 +157,87 @@ async def get_chapters(
     chapters = db.query(Chapter).filter(
         Chapter.course_id == course_id
     ).order_by(Chapter.sort_order).all()
-    
+
     return chapters
+
+
+@router.post("/{course_id}/enroll", summary="加入学习课程")
+async def enroll_course(
+    course_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """学生加入学习课程"""
+    # 检查课程是否存在
+    course = db.query(Course).filter(Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="课程不存在")
+
+    # 检查是否已经加入
+    existing = db.query(UserCourse).filter(
+        UserCourse.user_id == current_user.id,
+        UserCourse.course_id == course_id
+    ).first()
+
+    if existing:
+        raise HTTPException(status_code=400, detail="已经加入该课程")
+
+    # 创建加入记录
+    enrollment = UserCourse(
+        user_id=current_user.id,
+        course_id=course_id
+    )
+    db.add(enrollment)
+
+    # 增加课程学生数
+    course.student_count += 1
+
+    db.commit()
+    return {"message": "加入学习成功"}
+
+
+@router.get("/{course_id}/enroll", summary="检查是否已加入课程")
+async def check_enrollment(
+    course_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """检查当前用户是否已加入课程"""
+    enrollment = db.query(UserCourse).filter(
+        UserCourse.user_id == current_user.id,
+        UserCourse.course_id == course_id
+    ).first()
+
+    return {"enrolled": enrollment is not None}
+
+
+@router.delete("/{course_id}/enroll", summary="取消学习课程")
+async def unenroll_course(
+    course_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """学生取消学习课程"""
+    # 检查课程是否存在
+    course = db.query(Course).filter(Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="课程不存在")
+
+    # 查找加入记录
+    enrollment = db.query(UserCourse).filter(
+        UserCourse.user_id == current_user.id,
+        UserCourse.course_id == course_id
+    ).first()
+
+    if not enrollment:
+        raise HTTPException(status_code=400, detail="未加入该课程")
+
+    # 删除加入记录
+    db.delete(enrollment)
+
+    # 减少课程学生数
+    if course.student_count > 0:
+        course.student_count -= 1
+
+    db.commit()
+    return {"message": "取消学习成功"}

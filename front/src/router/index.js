@@ -102,6 +102,36 @@ const router = createRouter({
           name: 'KnowledgeGraph',
           component: () => import('../views/KnowledgeGraph.vue'),
           meta: { title: '知识图谱' }
+        },
+        {
+          path: 'learning-progress',
+          name: 'LearningProgress',
+          component: () => import('../views/LearningProgress.vue'),
+          meta: { title: '学习进度' }
+        },
+        {
+          path: 'wrong-questions',
+          name: 'WrongQuestions',
+          component: () => import('../views/WrongQuestionBook.vue'),
+          meta: { title: '错题本' }
+        },
+        {
+          path: 'notes',
+          name: 'Notes',
+          component: () => import('../views/Notes.vue'),
+          meta: { title: '学习笔记' }
+        },
+        {
+          path: 'comic',
+          name: 'ComicGeneration',
+          component: () => import('../views/ComicGeneration.vue'),
+          meta: { title: '漫画生成' }
+        },
+        {
+          path: 'dashboard',
+          name: 'Dashboard',
+          component: () => import('../views/Dashboard.vue'),
+          meta: { title: '数据统计' }
         }
       ]
     }

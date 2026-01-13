@@ -100,6 +100,21 @@ class Chapter(Base):
     update_time = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 
 
+class UserCourse(Base):
+    __tablename__ = "user_course"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    course_id = Column(Integer, nullable=False, index=True)
+    progress = Column(DECIMAL(5, 2), default=0.00, comment="学习进度(%)")
+    last_learn_chapter_id = Column(Integer, comment="最后学习章节ID")
+    total_study_time = Column(Integer, default=0, comment="总学习时长(秒)")
+    enroll_time = Column(DateTime, nullable=False, server_default=func.now())
+    last_study_time = Column(DateTime)
+    create_time = Column(DateTime, nullable=False, server_default=func.now())
+    update_time = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+
 class QuestionBank(Base):
     __tablename__ = "question_bank"
 
@@ -116,6 +131,19 @@ class QuestionBank(Base):
     creator_id = Column(Integer, nullable=False)
     create_time = Column(DateTime, nullable=False, server_default=func.now())
     update_time = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class PracticeRecord(Base):
+    __tablename__ = "practice_record"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    question_id = Column(Integer, nullable=False, index=True)
+    user_answer = Column(Text)
+    is_correct = Column(SmallInteger)
+    score = Column(Integer, default=0)
+    time_spent = Column(Integer, default=0)
+    create_time = Column(DateTime, nullable=False, server_default=func.now(), index=True)
 
 
 class Announcement(Base):
@@ -328,3 +356,27 @@ class ConceptEdge(Base):
     relation_type = Column(Enum('related_to', 'prerequisite', 'similar'), nullable=False, comment="关系类型")
     weight = Column(Float, default=1.0, comment="权重")
     create_time = Column(DateTime, nullable=False, server_default=func.now())
+
+
+# ==================== 新增功能模型 ====================
+# 从 new_features.py 导入新功能的数据模型
+from models.new_features import (
+    LearningProgressDetail,
+    WrongQuestionBook,
+    StudyNote,
+    Notification,
+    LearningStatistics,
+    StudyCheckin,
+    Achievement,
+    UserAchievement,
+    NotificationType,
+    NoteType,
+    AchievementConditionType
+)
+
+# ==================== 漫画生成功能 ====================
+from models.comic import (
+    ComicGeneration,
+    ComicTemplate,
+    ComicStyle
+)

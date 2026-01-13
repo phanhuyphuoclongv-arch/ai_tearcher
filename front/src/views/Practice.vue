@@ -146,6 +146,12 @@
                 <p><strong>正确答案：</strong>{{ answerResult.correct_answer }}</p>
                 <p v-if="answerResult.explanation"><strong>解析：</strong>{{ answerResult.explanation }}</p>
                 <p><strong>得分：</strong>{{ answerResult.score }} / {{ currentQuestion.score }}</p>
+                <div v-if="!answerResult.is_correct" class="wrong-actions">
+                  <el-button type="warning" size="small" @click="addToWrongBook" :loading="addingToWrong">
+                    <el-icon><Collection /></el-icon>
+                    加入错题本
+                  </el-button>
+                </div>
               </div>
             </template>
           </el-alert>
@@ -164,14 +170,52 @@
         </el-button>
       </div>
     </el-card>
+
+    <!-- 浮动创建笔记按钮 -->
+    <el-button
+      v-if="practicing"
+      type="success"
+      class="floating-note-btn"
+      @click="openNoteDialog"
+      circle
+      size="large"
+    >
+      <el-icon><Edit /></el-icon>
+    </el-button>
+
+    <!-- 创建笔记对话框 -->
+    <el-dialog v-model="noteDialogVisible" title="创建题目笔记" width="600px">
+      <el-form :model="noteForm" label-width="80px">
+        <el-form-item label="标题">
+          <el-input v-model="noteForm.title" placeholder="请输入笔记标题" />
+        </el-form-item>
+        <el-form-item label="内容">
+          <el-input v-model="noteForm.content" type="textarea" :rows="8" placeholder="记录您的解题思路..." />
+        </el-form-item>
+        <el-form-item label="笔记类型">
+          <el-select v-model="noteForm.note_type" placeholder="选择类型">
+            <el-option label="学习笔记" value="study_note" />
+            <el-option label="错题整理" value="wrong_answer_review" />
+            <el-option label="思考总结" value="thinking_summary" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关联题目" v-if="currentQuestion">
+          <el-input :value="currentQuestion.question" type="textarea" :rows="2" disabled />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="noteDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveNote" :loading="savingNote">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { getQuestions, submitAnswer as submitAnswerAPI, getCourses } from '../api'
+import { getQuestions, submitAnswer as submitAnswerAPI, getCourses, addWrongQuestion, createNote } from '../api'
 import { ElMessage } from 'element-plus'
-import { VideoPlay, ArrowRight } from '@element-plus/icons-vue'
+import { VideoPlay, ArrowRight, Collection, Edit } from '@element-plus/icons-vue'
 
 const filterForm = ref({
   course_id: null,
@@ -188,6 +232,16 @@ const userAnswerArray = ref([])
 const showResult = ref(false)
 const answerResult = ref(null)
 const submitting = ref(false)
+const addingToWrong = ref(false)
+
+// Note dialog state
+const noteDialogVisible = ref(false)
+const savingNote = ref(false)
+const noteForm = ref({
+  title: '',
+  content: '',
+  note_type: 'study_note'
+})
 
 const currentQuestion = computed(() => questions.value[currentQuestionIndex.value])
 
@@ -292,6 +346,27 @@ const prevQuestion = () => {
   }
 }
 
+const addToWrongBook = async () => {
+  try {
+    addingToWrong.value = true
+    await addWrongQuestion({
+      question_id: currentQuestion.value.id,
+      user_answer: userAnswer.value || JSON.stringify(userAnswerArray.value),
+      wrong_answer: userAnswer.value || JSON.stringify(userAnswerArray.value),
+      correct_answer: answerResult.value.correct_answer,
+      explanation: answerResult.value.explanation || currentQuestion.value.explanation,
+      course_id: currentQuestion.value.course_id,
+      chapter_id: currentQuestion.value.chapter_id
+    })
+    ElMessage.success('已加入错题本')
+  } catch (error) {
+    console.error('加入错题本失败:', error)
+    ElMessage.error(error.response?.data?.detail || '加入错题本失败')
+  } finally {
+    addingToWrong.value = false
+  }
+}
+
 const parseOptions = (optionsStr) => {
   try {
     return JSON.parse(optionsStr)
@@ -318,6 +393,42 @@ const getQuestionTypeText = (type) => {
     short_answer: '简答题'
   }
   return map[type] || type
+}
+
+const openNoteDialog = () => {
+  if (!currentQuestion.value) return
+  noteForm.value.title = `题目笔记 - ${currentQuestion.value.question.substring(0, 20)}...`
+  noteForm.value.content = ''
+  noteDialogVisible.value = true
+}
+
+const saveNote = async () => {
+  if (!noteForm.value.title || !noteForm.value.content) {
+    ElMessage.warning('请填写标题和内容')
+    return
+  }
+
+  try {
+    savingNote.value = true
+    await createNote({
+      ...noteForm.value,
+      course_id: currentQuestion.value.course_id,
+      chapter_id: currentQuestion.value.chapter_id
+    })
+    ElMessage.success('笔记创建成功')
+    noteDialogVisible.value = false
+    // 重置表单
+    noteForm.value = {
+      title: '',
+      content: '',
+      note_type: 'study_note'
+    }
+  } catch (error) {
+    console.error('创建笔记失败:', error)
+    ElMessage.error('创建笔记失败')
+  } finally {
+    savingNote.value = false
+  }
 }
 </script>
 
@@ -506,5 +617,20 @@ const getQuestionTypeText = (type) => {
   justify-content: space-between;
   padding-top: 20px;
   border-top: 1px solid #ebeef5;
+}
+
+/* 浮动笔记按钮 */
+.floating-note-btn {
+  position: fixed;
+  bottom: 60px;
+  right: 60px;
+  z-index: 1000;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transition: all 0.3s;
+}
+
+.floating-note-btn:hover {
+  transform: scale(1.1);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
 }
 </style>
