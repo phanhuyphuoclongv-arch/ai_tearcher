@@ -215,12 +215,18 @@ async def explain_concept(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+class GenerateQuizRequest(BaseModel):
+    """生成练习题请求"""
+    topic: Optional[str] = Field(None, description="题目主题")
+    knowledge_points: List[str] = Field(default_factory=list, description="知识点列表")
+    difficulty: str = Field("medium", description="难度")
+    count: int = Field(5, description="题目数量")
+    chapter_id: Optional[int] = Field(None, description="章节ID")
+
+
 @router.post("/generate-quiz")
 async def generate_quiz(
-    knowledge_points: List[str] = [],
-    difficulty: str = "medium",
-    count: int = 5,
-    chapter_id: Optional[int] = None,
+    request: GenerateQuizRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -230,10 +236,7 @@ async def generate_quiz(
     使用出题Agent生成练习题
 
     Args:
-        knowledge_points: 知识点列表
-        difficulty: 难度 (easy/medium/hard/progressive)
-        count: 题目数量
-        chapter_id: 章节ID
+        request: 生成练习题请求，包含topic/knowledge_points/difficulty/count/chapter_id
     """
     trace_id = str(uuid.uuid4())
     logger.info(f"[{trace_id}] User {current_user.id} generate quiz")
@@ -241,17 +244,22 @@ async def generate_quiz(
     try:
         from services.multi_agent.quiz_agent import get_quiz_agent
 
+        # 如果提供了topic但没有knowledge_points，将topic作为知识点
+        knowledge_points = request.knowledge_points
+        if not knowledge_points and request.topic:
+            knowledge_points = [request.topic]
+
         agent = get_quiz_agent(db)
         task = {
             "action": "generate",
             "knowledge_points": knowledge_points,
-            "difficulty": difficulty,
-            "count": count
+            "difficulty": request.difficulty,
+            "count": request.count
         }
         context = {
             "trace_id": trace_id,
             "user_id": current_user.id,
-            "chapter_id": chapter_id
+            "chapter_id": request.chapter_id
         }
 
         response = await agent.execute(task, context)

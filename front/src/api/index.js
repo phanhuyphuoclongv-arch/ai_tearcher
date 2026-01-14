@@ -948,3 +948,135 @@ export function analyzeParagraphs(data) {
   })
 }
 
+// ==================== 编辑器动作 API ====================
+
+// 生成改写动作
+export function generateRewriteAction(data) {
+  return request({
+    url: '/editor/action/rewrite',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 生成扩写动作
+export function generateExpandAction(data) {
+  return request({
+    url: '/editor/action/expand',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 生成精简动作
+export function generateCondenseAction(data) {
+  return request({
+    url: '/editor/action/condense',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 生成学术化动作
+export function generateAcademicAction(data) {
+  return request({
+    url: '/editor/action/academic',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 块级AI问答
+export function askBlockAI(data) {
+  return request({
+    url: '/editor/action/ask-ai',
+    method: 'post',
+    data,
+    timeout: 120000
+  })
+}
+
+// 生成图表
+export function generateChart(data) {
+  return request({
+    url: '/editor/action/generate-chart',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 大纲转正文
+export function outlineToContent(data) {
+  return request({
+    url: '/editor/action/outline-to-content',
+    method: 'post',
+    data,
+    timeout: 120000
+  })
+}
+
+// 批量执行动作
+export function batchActions(actions) {
+  return request({
+    url: '/editor/action/batch',
+    method: 'post',
+    data: actions
+  })
+}
+
+// ==================== 文档导出 ====================
+
+// 获取支持的导出格式
+export function getExportFormats() {
+  return request({
+    url: '/export/formats',
+    method: 'get'
+  })
+}
+
+// 导出为Markdown
+export function exportMarkdown(data) {
+  return request({
+    url: '/export/markdown',
+    method: 'post',
+    data,
+    responseType: 'blob'
+  })
+}
+
+// 导出为HTML
+export function exportHtml(data) {
+  return request({
+    url: '/export/html',
+    method: 'post',
+    data,
+    responseType: 'blob'
+  })
+}
+
+// 导出为Word
+export function exportWord(data) {
+  return request({
+    url: '/export/word',
+    method: 'post',
+    data,
+    responseType: 'blob'
+  })
+}
+
+// 导出为LaTeX
+export function exportLatex(data) {
+  return request({
+    url: '/export/latex',
+    method: 'post',
+    data,
+    responseType: 'blob'
+  })
+}
+
+

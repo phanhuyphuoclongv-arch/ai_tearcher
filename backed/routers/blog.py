@@ -519,23 +519,33 @@ async def generate_outline(
             'tutorial': '教程步骤风格'
         }
 
-        prompt = f"""请为以下主题生成一个详细的博客大纲：
+        prompt = f"""你是一位资深的技术博客作者和学术写作专家。请为以下主题生成一个**详细、专业、有深度**的博客/论文大纲。
 
-主题：{topic}
-目标受众：{audience_desc.get(audience, '进阶读者')}
-写作风格：{style_desc.get(style, '教程风格')}
+【主题】{topic}
+【目标受众】{audience_desc.get(audience, '进阶读者')}
+【写作风格】{style_desc.get(style, '教程风格')}
 
-请生成JSON格式的大纲，包含以下结构：
+【大纲要求】
+1. **结构完整**：必须包含引言、背景/相关工作、核心内容（多个章节）、实践/案例、总结与展望等部分
+2. **层次丰富**：每个主要章节必须有2-5个子章节，子章节标题要具体明确
+3. **内容深入**：章节标题应体现专业性，避免过于笼统的标题如"概述"、"介绍"
+4. **逻辑清晰**：章节之间要有递进关系，从基础到深入，从理论到实践
+5. **学术规范**：如果是技术/学术主题，应包含相关工作、方法论、实验/案例分析等
+
+【输出格式】
+请严格按照以下JSON格式输出，不要包含任何其他文字：
 [
-  {{"title": "章节标题", "children": [{{"title": "子章节标题"}}], "citationCount": 0}},
-  ...
+  {{"title": "1. 引言", "children": [{{"title": "1.1 研究背景"}}, {{"title": "1.2 问题定义"}}, {{"title": "1.3 本文贡献"}}], "citationCount": 0}},
+  {{"title": "2. 相关工作与理论基础", "children": [{{"title": "2.1 xxx"}}, {{"title": "2.2 xxx"}}], "citationCount": 0}},
+  ...更多章节...
+  {{"title": "N. 总结与展望", "children": [{{"title": "N.1 主要结论"}}, {{"title": "N.2 未来方向"}}], "citationCount": 0}}
 ]
 
-要求：
-1. 大纲应该有3-6个主要章节
-2. 每个章节可以有0-3个子章节
-3. 结构要清晰，逻辑要连贯
-4. 只返回JSON数组，不要其他内容"""
+【特别注意】
+- 主要章节数量：6-10个
+- 每个章节的子章节数量：2-5个
+- 章节标题要具体、专业，体现该主题的核心知识点
+- 只输出JSON数组，不要有任何解释性文字"""
 
         response, _ = ai_service.chat(prompt)
 
@@ -543,18 +553,84 @@ async def generate_outline(
         import json
         import re
 
-        # 提取JSON部分
-        json_match = re.search(r'\[[\s\S]*\]', response)
-        if json_match:
-            outline = json.loads(json_match.group())
-        else:
-            # 如果解析失败，返回默认大纲
+        outline = None
+
+        # 方法1: 尝试提取```json```代码块中的内容
+        json_block_match = re.search(r'```(?:json)?\s*([\s\S]*?)```', response)
+        if json_block_match:
+            try:
+                outline = json.loads(json_block_match.group(1).strip())
+            except json.JSONDecodeError:
+                pass
+
+        # 方法2: 尝试提取第一个完整的JSON数组
+        if outline is None:
+            # 找到第一个 [ 和对应的 ]
+            start_idx = response.find('[')
+            if start_idx != -1:
+                bracket_count = 0
+                end_idx = start_idx
+                for i, char in enumerate(response[start_idx:], start_idx):
+                    if char == '[':
+                        bracket_count += 1
+                    elif char == ']':
+                        bracket_count -= 1
+                        if bracket_count == 0:
+                            end_idx = i + 1
+                            break
+
+                if end_idx > start_idx:
+                    try:
+                        json_str = response[start_idx:end_idx]
+                        outline = json.loads(json_str)
+                    except json.JSONDecodeError:
+                        pass
+
+        # 方法3: 如果解析失败，返回默认大纲（更详细的版本）
+        if outline is None:
             outline = [
-                {"title": "引言", "children": [], "citationCount": 0},
-                {"title": "核心概念", "children": [{"title": "基本定义"}, {"title": "关键特性"}], "citationCount": 0},
-                {"title": "实践应用", "children": [{"title": "示例代码"}, {"title": "最佳实践"}], "citationCount": 0},
-                {"title": "总结", "children": [], "citationCount": 0}
+                {"title": "1. 引言", "children": [
+                    {"title": "1.1 研究背景与动机"},
+                    {"title": "1.2 问题定义"},
+                    {"title": "1.3 本文贡献与结构"}
+                ], "citationCount": 0},
+                {"title": "2. 相关工作与理论基础", "children": [
+                    {"title": "2.1 相关研究综述"},
+                    {"title": "2.2 理论基础"},
+                    {"title": "2.3 现有方法的局限性"}
+                ], "citationCount": 0},
+                {"title": "3. 核心概念与方法", "children": [
+                    {"title": "3.1 基本概念定义"},
+                    {"title": "3.2 核心原理分析"},
+                    {"title": "3.3 方法论框架"}
+                ], "citationCount": 0},
+                {"title": "4. 技术实现", "children": [
+                    {"title": "4.1 系统架构设计"},
+                    {"title": "4.2 关键算法实现"},
+                    {"title": "4.3 代码示例与解析"}
+                ], "citationCount": 0},
+                {"title": "5. 实验与案例分析", "children": [
+                    {"title": "5.1 实验设置"},
+                    {"title": "5.2 结果分析"},
+                    {"title": "5.3 案例研究"}
+                ], "citationCount": 0},
+                {"title": "6. 讨论", "children": [
+                    {"title": "6.1 优势与创新点"},
+                    {"title": "6.2 局限性分析"},
+                    {"title": "6.3 与现有方法对比"}
+                ], "citationCount": 0},
+                {"title": "7. 总结与展望", "children": [
+                    {"title": "7.1 主要结论"},
+                    {"title": "7.2 未来研究方向"}
+                ], "citationCount": 0}
             ]
+
+        # 确保每个大纲项都有必要的字段
+        for item in outline:
+            if 'children' not in item:
+                item['children'] = []
+            if 'citationCount' not in item:
+                item['citationCount'] = 0
 
         return {"outline": outline, "message": "大纲生成成功"}
 
@@ -827,6 +903,158 @@ async def ai_chat(
         response, _ = ai_service.chat(prompt, system_prompt=system_prompt)
 
         return {"reply": response.strip()}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"对话失败: {str(e)}")
+
+
+@router.post("/ai-chat-with-blocks", summary="博客AI对话（支持生成结构化内容块）")
+async def ai_chat_with_blocks(
+    message: str = Body(...),
+    context: str = Body(default=""),
+    brief: Dict[str, Any] = Body(default=None),
+    generate_blocks: bool = Body(default=False),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    博客写作AI助手对话，支持生成可直接应用到编辑器的结构化内容块
+
+    - **message**: 用户消息
+    - **context**: 当前博客内容
+    - **brief**: 博客配置
+    - **generate_blocks**: 是否生成结构化内容块
+    """
+    check_blog_feature_enabled()
+
+    try:
+        from services.ai_service import AIService
+        import json
+        import re
+
+        ai_service = AIService()
+
+        if generate_blocks:
+            # 生成结构化内容块的系统提示
+            system_prompt = """你是一位专业的博客写作助手。用户会给你一个写作任务，你需要生成结构化的文章内容。
+
+请严格按照以下JSON格式返回内容块数组：
+```json
+{
+  "blocks": [
+    {"type": "heading", "level": 2, "content": "标题内容"},
+    {"type": "paragraph", "content": "段落内容..."},
+    {"type": "heading", "level": 3, "content": "子标题"},
+    {"type": "paragraph", "content": "更多段落内容..."},
+    {"type": "code", "content": "代码内容", "language": "python"},
+    {"type": "quote", "content": "引用内容"},
+    {"type": "list", "content": "列表项1\\n列表项2\\n列表项3"}
+  ]
+}
+```
+
+支持的块类型：
+- heading: 标题，需要level字段(2-4)
+- paragraph: 段落
+- code: 代码块，可选language字段
+- quote: 引用
+- list: 列表，每行一个列表项
+
+要求：
+1. 必须返回有效的JSON格式
+2. 内容要专业、详细、有深度
+3. 结构清晰，层次分明
+4. 适当使用代码示例和引用
+5. 只返回JSON，不要其他内容"""
+
+            # 构建提示
+            prompt = f"请根据以下要求生成文章内容块：\n\n{message}"
+            if brief:
+                audience_map = {'beginner': '初学者', 'intermediate': '有一定基础的读者', 'expert': '专家'}
+                tone_map = {'formal': '正式学术', 'casual': '轻松友好', 'tutorial': '教程式'}
+                prompt += f"\n\n写作要求：\n- 目标受众：{audience_map.get(brief.get('audience', 'intermediate'), '进阶读者')}"
+                prompt += f"\n- 语气风格：{tone_map.get(brief.get('tone', 'tutorial'), '教程式')}"
+                prompt += f"\n- 目标字数：约{brief.get('wordCount', 2000)}字"
+
+            if context:
+                prompt += f"\n\n当前文章上下文（供参考）：\n{context[:1500]}"
+
+            response, _ = ai_service.chat(prompt, system_prompt=system_prompt)
+
+            # 解析JSON响应
+            try:
+                # 尝试提取JSON
+                json_match = re.search(r'```json\s*([\s\S]*?)\s*```', response)
+                if json_match:
+                    json_str = json_match.group(1)
+                else:
+                    # 尝试直接解析
+                    json_str = response.strip()
+                    if json_str.startswith('{'):
+                        pass
+                    else:
+                        # 查找第一个{到最后一个}
+                        start = json_str.find('{')
+                        end = json_str.rfind('}')
+                        if start != -1 and end != -1:
+                            json_str = json_str[start:end+1]
+
+                blocks_data = json.loads(json_str)
+                blocks = blocks_data.get('blocks', [])
+
+                # 验证和清理blocks
+                valid_blocks = []
+                for block in blocks:
+                    if isinstance(block, dict) and 'type' in block and 'content' in block:
+                        valid_block = {
+                            'id': f"block_{len(valid_blocks)}_{int(__import__('time').time()*1000)}",
+                            'type': block['type'],
+                            'content': block['content'],
+                            'citations': []
+                        }
+                        if block['type'] == 'heading':
+                            valid_block['level'] = block.get('level', 2)
+                        if block['type'] == 'code':
+                            valid_block['language'] = block.get('language', '')
+                        valid_blocks.append(valid_block)
+
+                return {
+                    "reply": f"已生成 {len(valid_blocks)} 个内容块，点击「应用到正文」按钮将内容添加到编辑器。",
+                    "blocks": valid_blocks,
+                    "can_apply": True
+                }
+
+            except json.JSONDecodeError as e:
+                # JSON解析失败，返回原始文本并尝试简单解析
+                return {
+                    "reply": response,
+                    "blocks": [],
+                    "can_apply": False,
+                    "error": f"内容格式解析失败: {str(e)}"
+                }
+        else:
+            # 普通对话模式
+            system_prompt = """你是一位专业的博客写作助手，帮助用户撰写高质量的技术博客。
+你可以：
+1. 回答关于写作技巧的问题
+2. 提供内容建议和改进意见
+3. 帮助组织文章结构
+4. 解释技术概念
+5. 提供SEO优化建议
+
+请根据用户的问题提供专业、有帮助的回答。"""
+
+            prompt = message
+            if context:
+                prompt = f"当前博客内容：\n{context[:2000]}\n\n用户问题：{message}"
+
+            response, _ = ai_service.chat(prompt, system_prompt=system_prompt)
+
+            return {
+                "reply": response.strip(),
+                "blocks": [],
+                "can_apply": False
+            }
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"对话失败: {str(e)}")
