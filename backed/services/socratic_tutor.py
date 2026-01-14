@@ -643,6 +643,12 @@ class SocraticTutor:
         return content.strip()
 
 
+# 全局会话存储 - 确保会话在请求之间持久化
+_global_sessions: Dict[str, SocraticState] = {}
+
+
 def get_socratic_tutor(db: Session) -> SocraticTutor:
-    """获取苏格拉底教学引擎实例"""
-    return SocraticTutor(db)
+    """获取苏格拉底教学引擎实例（使用全局会话存储）"""
+    tutor = SocraticTutor(db)
+    tutor._sessions = _global_sessions  # 使用全局会话存储
+    return tutor

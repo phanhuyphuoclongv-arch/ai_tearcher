@@ -445,46 +445,48 @@
               </div>
             </el-tab-pane>
 
-            <!-- 任务历史 (原历史Tab升级) -->
+            <!-- 对话历史 -->
             <el-tab-pane label="历史" name="history">
               <div class="history-section">
                 <!-- 历史统计 -->
                 <div class="history-stats">
                   <div class="stat-item">
-                    <span class="stat-value">{{ taskHistory.length }}</span>
-                    <span class="stat-label">总任务</span>
+                    <span class="stat-value">{{ chatHistory.length }}</span>
+                    <span class="stat-label">总对话</span>
                   </div>
                   <div class="stat-item">
-                    <span class="stat-value">{{ taskHistory.filter(t => t.status === 'completed').length }}</span>
-                    <span class="stat-label">已完成</span>
+                    <span class="stat-value">{{ chatHistory.reduce((sum, s) => sum + (s.messageCount || 0), 0) }}</span>
+                    <span class="stat-label">总消息</span>
                   </div>
                 </div>
 
-                <div v-if="taskHistory.length === 0" class="empty-history">
-                  <el-empty description="暂无任务历史" :image-size="60" />
+                <!-- 刷新按钮 -->
+                <div class="history-actions">
+                  <el-button size="small" @click="loadChatHistory" :loading="loadingHistory">
+                    <el-icon><RefreshRight /></el-icon> 刷新
+                  </el-button>
+                </div>
+
+                <div v-if="chatHistory.length === 0" class="empty-history">
+                  <el-empty description="暂无对话历史" :image-size="60" />
                 </div>
                 <div v-else class="history-list">
                   <div
-                    v-for="(task, idx) in taskHistory"
-                    :key="idx"
+                    v-for="(session, idx) in chatHistory"
+                    :key="session.id || idx"
                     class="history-item"
-                    @click="loadTaskSession(task)"
+                    :class="{ active: sessionId === session.id }"
+                    @click="loadSession(session)"
                   >
                     <div class="history-header">
-                      <el-icon :class="task.status === 'completed' ? 'status-success' : 'status-error'">
-                        <CircleCheck v-if="task.status === 'completed'" />
-                        <CircleClose v-else />
+                      <el-icon class="status-success">
+                        <ChatDotRound />
                       </el-icon>
-                      <span class="history-title">{{ task.title || '未命名任务' }}</span>
-                    </div>
-                    <div class="history-agents">
-                      <el-tag v-for="agent in task.agents" :key="agent" size="small" type="info">
-                        {{ agent }}
-                      </el-tag>
+                      <span class="history-title">{{ session.title || '未命名对话' }}</span>
                     </div>
                     <div class="history-meta">
-                      <span>{{ task.messageCount || 0 }} 轮对话</span>
-                      <span>{{ formatDate(task.time) }}</span>
+                      <span>{{ session.messageCount || 0 }} 轮对话</span>
+                      <span>{{ formatDate(session.time) }}</span>
                     </div>
                   </div>
                 </div>
@@ -812,6 +814,7 @@ const discoverResults = ref(null)
 
 // 历史记录
 const chatHistory = ref([])
+const loadingHistory = ref(false)
 
 // 设置
 const settings = ref({
@@ -946,16 +949,8 @@ const sendMessage = async () => {
     updateTaskStatus('completed', userContent.slice(0, 30) + '...', '任务已完成', '')
     currentTask.value.duration = Math.floor(Math.random() * 5) + 2
 
-    // 添加到任务历史
-    taskHistory.value.unshift({
-      id: sessionId.value,
-      title: userContent.slice(0, 30) + '...',
-      status: 'completed',
-      agents: [getModeAgent(tutorMode.value)],
-      mode: tutorMode.value,
-      messageCount: messages.value.length,
-      time: new Date()
-    })
+    // 刷新历史对话列表（确保新对话出现在历史中）
+    await loadChatHistory()
 
   } catch (error) {
     console.error('发送失败:', error)
@@ -1044,8 +1039,8 @@ const sendSocraticMessage = async (content, images) => {
   // 如果是新会话，先启动苏格拉底会话
   if (!socraticSession.value.isActive) {
     const startResponse = await axios.post(`${API_BASE}/socratic/start`, {
-      topic: content,
-      max_rounds: roleplayConfig.value.maxRounds
+      question: content,  // 后端期望的是 question 字段
+      max_questions: roleplayConfig.value.maxRounds
     }, {
       headers: { Authorization: `Bearer ${getToken()}` }
     })
@@ -1066,24 +1061,35 @@ const sendSocraticMessage = async (content, images) => {
   }
 
   // 继续苏格拉底对话
-  const response = await axios.post(`${API_BASE}/socratic/respond`, {
-    session_id: socraticSession.value.sessionId,
-    answer: content
-  }, {
-    headers: { Authorization: `Bearer ${getToken()}` }
-  })
+  try {
+    const response = await axios.post(`${API_BASE}/socratic/respond`, {
+      session_id: socraticSession.value.sessionId,
+      response: content  // 后端期望的是 response 字段
+    }, {
+      headers: { Authorization: `Bearer ${getToken()}` }
+    })
 
-  socraticSession.value.roundIndex++
+    socraticSession.value.roundIndex++
 
-  // 检查是否结束
-  if (response.data.is_complete || socraticSession.value.roundIndex >= socraticSession.value.maxRounds) {
-    socraticSession.value.isActive = false
-    addTraceStep('Socratic', '对话结束', '苏格拉底引导完成', 'completed')
-  }
+    // 检查是否结束
+    if (response.data.is_complete || socraticSession.value.roundIndex >= socraticSession.value.maxRounds) {
+      socraticSession.value.isActive = false
+      addTraceStep('Socratic', '对话结束', '苏格拉底引导完成', 'completed')
+    }
 
-  return {
-    answer: response.data.feedback || response.data.next_question || response.data.response,
-    session_id: socraticSession.value.sessionId
+    return {
+      answer: response.data.feedback || response.data.next_question || response.data.response,
+      session_id: socraticSession.value.sessionId
+    }
+  } catch (error) {
+    // 如果会话丢失（Session not found），自动重新开始新会话
+    if (error.response?.status === 404 || error.response?.data?.detail?.includes('Session not found')) {
+      console.log('[Socratic] 会话丢失，重新开始新会话')
+      socraticSession.value.isActive = false
+      // 递归调用，会自动开始新会话
+      return await sendSocraticMessage(content, images)
+    }
+    throw error
   }
 }
 
@@ -1387,7 +1393,7 @@ const generateOutput = async (type) => {
         payload = { conversation_id: sessionId.value }
         break
       case 'quiz':
-        endpoint = '/question/generate-from-chat'
+        endpoint = '/questions/generate-from-chat'
         payload = { conversation_id: sessionId.value, count: 5 }
         break
       case 'summary':
@@ -1669,13 +1675,17 @@ const fetchDiscoverSources = async () => {
 
 // ==================== 历史记录 ====================
 const loadChatHistory = async () => {
+  loadingHistory.value = true
   try {
     const response = await axios.get(`${API_BASE}/chat/sessions`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     })
     chatHistory.value = response.data.sessions || []
+    console.log('[ChatStudio] 加载历史记录成功:', chatHistory.value.length, '个会话')
   } catch (error) {
     console.error('加载历史记录失败:', error)
+  } finally {
+    loadingHistory.value = false
   }
 }
 
@@ -1710,7 +1720,12 @@ const restoreSession = async (savedSessionId) => {
   }
 }
 
-const startNewSession = () => {
+const startNewSession = async () => {
+  // 如果当前有会话且有消息，先刷新历史列表以保存当前会话
+  if (sessionId.value && messages.value.length > 0) {
+    await loadChatHistory()
+  }
+
   sessionId.value = ''
   messages.value = []
   pendingFiles.value = []
@@ -2805,6 +2820,12 @@ const scrollToBottom = () => {
 }
 
 /* 历史记录 */
+.history-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
 .history-list { display: flex; flex-direction: column; gap: 8px; }
 
 .history-item {
@@ -2818,6 +2839,11 @@ const scrollToBottom = () => {
 .history-item:hover {
   background: #f0f2f5;
   transform: translateX(4px);
+}
+
+.history-item.active {
+  background: #e6f4ff;
+  border-left: 3px solid #409eff;
 }
 
 .history-title {
