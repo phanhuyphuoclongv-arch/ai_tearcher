@@ -58,3 +58,8 @@ backed/test_*.py
 backed/*_test_*.txt
 backed/api_test_result.txt
 backed/test_result.txt
+
+# Local scripts
+git_push.bat
+git_commit.bat
+start.bat
