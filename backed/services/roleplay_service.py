@@ -19,7 +19,7 @@ class RoleplayService:
     def __init__(self, db: Session):
         self.db = db
         self.ai_service = AIService()
-        self.rag_service = EnhancedRAGService(db)
+        self.rag_service = EnhancedRAGService(db, self.ai_service)
 
     def start_session(
         self,

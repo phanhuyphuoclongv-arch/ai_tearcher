@@ -61,11 +61,6 @@
             <span class="menu-text">播客</span>
           </router-link>
 
-          <router-link to="/roleplay" class="menu-item">
-            <el-icon class="menu-icon"><ChatLineRound /></el-icon>
-            <span class="menu-text">角色扮演</span>
-          </router-link>
-
           <router-link to="/concept-map" class="menu-item">
             <el-icon class="menu-icon"><Connection /></el-icon>
             <span class="menu-text">概念地图</span>
@@ -73,7 +68,7 @@
 
           <router-link to="/multimodal" class="menu-item">
             <el-icon class="menu-icon"><Picture /></el-icon>
-            <span class="menu-text">多模态学习</span>
+            <span class="menu-text">作业批改</span>
           </router-link>
 
           <router-link to="/socratic" class="menu-item">
@@ -84,6 +79,11 @@
           <router-link to="/knowledge-graph" class="menu-item">
             <el-icon class="menu-icon"><Share /></el-icon>
             <span class="menu-text">知识图谱</span>
+          </router-link>
+
+          <router-link to="/mindmap-studio" class="menu-item">
+            <el-icon class="menu-icon"><SetUp /></el-icon>
+            <span class="menu-text">思维导图</span>
           </router-link>
 
           <router-link to="/learning-progress" class="menu-item">
@@ -119,6 +119,11 @@
           <router-link to="/user-management" class="menu-item" v-if="isAdmin">
             <el-icon class="menu-icon"><UserFilled /></el-icon>
             <span class="menu-text">信息管理</span>
+          </router-link>
+
+          <router-link to="/admin-console" class="menu-item" v-if="isAdmin">
+            <el-icon class="menu-icon"><Monitor /></el-icon>
+            <span class="menu-text">管理控制台</span>
           </router-link>
         </nav>
       </aside>
@@ -158,7 +163,9 @@ import {
   Share,
   TrendCharts,
   Edit,
-  DataAnalysis
+  DataAnalysis,
+  Monitor,
+  SetUp
 } from '@element-plus/icons-vue'
 
 const route = useRoute()

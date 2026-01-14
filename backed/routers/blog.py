@@ -482,3 +482,351 @@ async def test_platform_connection(
         print(f"[平台测试] Exception: {type(e).__name__}: {str(e)}")
         print(f"[平台测试] Traceback: {traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=f"测试失败: {str(e)}")
+
+
+# ==================== 博客工作台API（BlogStudio前端需要） ====================
+
+@router.post("/generate-outline", summary="生成博客大纲")
+async def generate_outline(
+    topic: str = Body(...),
+    audience: str = Body(default="intermediate"),
+    style: str = Body(default="tutorial"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    根据主题生成博客大纲
+
+    - **topic**: 博客主题
+    - **audience**: 目标受众 (beginner/intermediate/expert)
+    - **style**: 写作风格 (formal/casual/tutorial)
+    """
+    check_blog_feature_enabled()
+
+    try:
+        from services.ai_service import AIService
+        ai_service = AIService()
+
+        audience_desc = {
+            'beginner': '零基础入门读者',
+            'intermediate': '有一定基础的进阶读者',
+            'expert': '专业技术人员'
+        }
+
+        style_desc = {
+            'formal': '正式学术风格',
+            'casual': '轻松友好风格',
+            'tutorial': '教程步骤风格'
+        }
+
+        prompt = f"""请为以下主题生成一个详细的博客大纲：
+
+主题：{topic}
+目标受众：{audience_desc.get(audience, '进阶读者')}
+写作风格：{style_desc.get(style, '教程风格')}
+
+请生成JSON格式的大纲，包含以下结构：
+[
+  {{"title": "章节标题", "children": [{{"title": "子章节标题"}}], "citationCount": 0}},
+  ...
+]
+
+要求：
+1. 大纲应该有3-6个主要章节
+2. 每个章节可以有0-3个子章节
+3. 结构要清晰，逻辑要连贯
+4. 只返回JSON数组，不要其他内容"""
+
+        response, _ = ai_service.chat(prompt)
+
+        # 尝试解析JSON
+        import json
+        import re
+
+        # 提取JSON部分
+        json_match = re.search(r'\[[\s\S]*\]', response)
+        if json_match:
+            outline = json.loads(json_match.group())
+        else:
+            # 如果解析失败，返回默认大纲
+            outline = [
+                {"title": "引言", "children": [], "citationCount": 0},
+                {"title": "核心概念", "children": [{"title": "基本定义"}, {"title": "关键特性"}], "citationCount": 0},
+                {"title": "实践应用", "children": [{"title": "示例代码"}, {"title": "最佳实践"}], "citationCount": 0},
+                {"title": "总结", "children": [], "citationCount": 0}
+            ]
+
+        return {"outline": outline, "message": "大纲生成成功"}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成大纲失败: {str(e)}")
+
+
+@router.post("/block-action", summary="博客块操作")
+async def block_action(
+    action: str = Body(...),
+    content: str = Body(...),
+    context: str = Body(default=""),
+    style: str = Body(default="tutorial"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    对博客内容块执行AI操作
+
+    - **action**: 操作类型 (expand/condense/rewrite/example/generate)
+    - **content**: 当前内容
+    - **context**: 上下文（如博客标题）
+    - **style**: 写作风格
+    """
+    check_blog_feature_enabled()
+
+    try:
+        from services.ai_service import AIService
+        ai_service = AIService()
+
+        action_prompts = {
+            'expand': f"请扩写以下内容，添加更多细节和解释，但保持原意：\n\n{content}",
+            'condense': f"请精简以下内容，保留核心要点，使其更加简洁：\n\n{content}",
+            'rewrite': f"请改写以下内容，使其更加流畅易读，风格为{style}：\n\n{content}",
+            'example': f"请为以下内容添加具体的例子或代码示例：\n\n{content}",
+            'generate': f"请根据上下文'{context}'生成一段相关的内容，风格为{style}。"
+        }
+
+        prompt = action_prompts.get(action, action_prompts['rewrite'])
+        if context:
+            prompt = f"博客主题：{context}\n\n{prompt}"
+
+        response, _ = ai_service.chat(prompt)
+
+        return {"result": response.strip(), "action": action}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"操作失败: {str(e)}")
+
+
+@router.post("/ai-action", summary="博客AI操作")
+async def ai_action(
+    action: str = Body(...),
+    content: str = Body(default=""),
+    brief: Dict[str, Any] = Body(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    执行博客AI操作（生成大纲、草稿、润色等）
+
+    - **action**: 操作类型 (outline/draft/polish/seo/summary/examples)
+    - **content**: 当前博客内容
+    - **brief**: 博客配置信息
+    """
+    check_blog_feature_enabled()
+
+    try:
+        from services.ai_service import AIService
+        ai_service = AIService()
+
+        brief = brief or {}
+        audience = brief.get('audience', 'intermediate')
+        tone = brief.get('tone', 'tutorial')
+
+        if action == 'outline':
+            prompt = f"""请为以下内容生成博客大纲：
+
+{content[:2000]}
+
+返回JSON格式的大纲数组。"""
+            response, _ = ai_service.chat(prompt)
+
+            import json
+            import re
+            json_match = re.search(r'\[[\s\S]*\]', response)
+            if json_match:
+                outline = json.loads(json_match.group())
+            else:
+                outline = [{"title": "章节1"}, {"title": "章节2"}, {"title": "章节3"}]
+
+            return {"outline": outline}
+
+        elif action == 'draft':
+            prompt = f"""请根据以下大纲/内容生成完整的博客草稿：
+
+{content[:3000]}
+
+要求：
+- 目标受众：{audience}
+- 写作风格：{tone}
+- 使用Markdown格式
+- 包含代码示例（如适用）"""
+
+            response, _ = ai_service.chat(prompt)
+            return {"content": response}
+
+        elif action == 'polish':
+            prompt = f"""请润色以下博客内容，使其更加专业流畅：
+
+{content[:3000]}
+
+要求保持原意，优化表达。"""
+
+            response, _ = ai_service.chat(prompt)
+            return {"content": response}
+
+        elif action == 'seo':
+            prompt = f"""请为以下博客内容提供SEO优化建议：
+
+{content[:2000]}
+
+请提供：
+1. 优化后的标题建议
+2. 关键词建议
+3. 摘要优化
+4. 结构优化建议"""
+
+            response, _ = ai_service.chat(prompt)
+            return {"suggestions": response}
+
+        elif action == 'summary':
+            prompt = f"""请为以下博客内容生成一个简洁的摘要（100-200字）：
+
+{content[:3000]}"""
+
+            response, _ = ai_service.chat(prompt)
+            return {"summary": response.strip()}
+
+        elif action == 'examples':
+            prompt = f"""请为以下博客内容补充更多实际例子和代码示例：
+
+{content[:2000]}
+
+要求例子具体、实用、易于理解。"""
+
+            response, _ = ai_service.chat(prompt)
+            return {"content": response}
+
+        else:
+            raise HTTPException(status_code=400, detail=f"不支持的操作: {action}")
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI操作失败: {str(e)}")
+
+
+@router.post("/generate-title", summary="生成博客标题")
+async def generate_title(
+    content: str = Body(...),
+    style: str = Body(default="tutorial"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    根据博客内容生成标题
+
+    - **content**: 博客内容
+    - **style**: 写作风格
+    """
+    check_blog_feature_enabled()
+
+    try:
+        from services.ai_service import AIService
+        ai_service = AIService()
+
+        prompt = f"""请为以下博客内容生成一个吸引人的标题。
+
+要求：
+1. 标题要简洁有力，15-30字为宜
+2. 能够准确概括文章主题
+3. 具有吸引力，让读者想要点击阅读
+4. 风格：{style}
+
+博客内容：
+{content[:1500]}
+
+请只返回标题文本，不要其他内容。"""
+
+        response, _ = ai_service.chat(prompt)
+        title = response.strip().replace('"', '').replace("'", '').replace('#', '')
+
+        return {"title": title}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成标题失败: {str(e)}")
+
+
+@router.post("/ai-generate", summary="AI生成内容")
+async def ai_generate(
+    prompt: str = Body(...),
+    context: str = Body(default=""),
+    style: str = Body(default="tutorial"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    根据提示生成博客内容
+
+    - **prompt**: 生成提示
+    - **context**: 上下文（如博客标题）
+    - **style**: 写作风格
+    """
+    check_blog_feature_enabled()
+
+    try:
+        from services.ai_service import AIService
+        ai_service = AIService()
+
+        full_prompt = f"""请根据以下要求生成博客内容：
+
+{f'博客主题：{context}' if context else ''}
+用户要求：{prompt}
+写作风格：{style}
+
+请生成高质量的内容，使用Markdown格式。"""
+
+        response, _ = ai_service.chat(full_prompt)
+
+        return {"content": response.strip()}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成内容失败: {str(e)}")
+
+
+@router.post("/ai-chat", summary="博客AI对话")
+async def ai_chat(
+    message: str = Body(...),
+    context: str = Body(default=""),
+    brief: Dict[str, Any] = Body(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    博客写作AI助手对话
+
+    - **message**: 用户消息
+    - **context**: 当前博客内容
+    - **brief**: 博客配置
+    """
+    check_blog_feature_enabled()
+
+    try:
+        from services.ai_service import AIService
+        ai_service = AIService()
+
+        system_prompt = """你是一位专业的博客写作助手，帮助用户撰写高质量的技术博客。
+你可以：
+1. 回答关于写作技巧的问题
+2. 提供内容建议和改进意见
+3. 帮助组织文章结构
+4. 解释技术概念
+5. 提供SEO优化建议
+
+请根据用户的问题提供专业、有帮助的回答。"""
+
+        prompt = message
+        if context:
+            prompt = f"当前博客内容：\n{context[:2000]}\n\n用户问题：{message}"
+
+        response, _ = ai_service.chat(prompt, system_prompt=system_prompt)
+
+        return {"reply": response.strip()}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"对话失败: {str(e)}")

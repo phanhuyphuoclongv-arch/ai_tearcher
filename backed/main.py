@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from config import settings
 from routers import auth, chat, knowledge, course, question, user_management, study, blog, podcast, roleplay, discover, concept_map, multimodal, agent, socratic, evaluation, learning_progress, wrong_questions, notes, notifications, dashboard, comic, knowledge_graph
-from routers import podcast_v2
+from routers import podcast_v2, admin_agent, paper_search
 
 app = FastAPI(
     title="AI智能助教系统 (Agentic RAG)",
@@ -61,6 +61,8 @@ app.include_router(notifications.router, prefix=settings.API_PREFIX)  # 实时�
 app.include_router(dashboard.router, prefix=settings.API_PREFIX)  # 数据统计仪表板
 app.include_router(comic.router, prefix=settings.API_PREFIX)  # 漫画生成功能
 app.include_router(knowledge_graph.router, prefix=settings.API_PREFIX)  # 知识图谱功能
+app.include_router(admin_agent.router, prefix=settings.API_PREFIX)  # 管理员智能体
+app.include_router(paper_search.router, prefix=settings.API_PREFIX)  # 论文搜索与引用
 
 
 @app.get("/")

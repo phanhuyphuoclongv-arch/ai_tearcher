@@ -383,6 +383,208 @@ def get_all_tables() -> dict:
                 INDEX `idx_source_id` (`source_id`),
                 INDEX `idx_target_id` (`target_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='概念关系边'
+        """,
+
+        # ==================== 用户课程关联表 ====================
+        'user_course': """
+            CREATE TABLE IF NOT EXISTS `user_course` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `course_id` INT NOT NULL,
+                `progress` DECIMAL(5,2) DEFAULT 0.00 COMMENT '学习进度(%)',
+                `last_learn_chapter_id` INT COMMENT '最后学习章节ID',
+                `total_study_time` INT DEFAULT 0 COMMENT '总学习时长(秒)',
+                `enroll_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `last_study_time` DATETIME,
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_course_id` (`course_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户课程关联表'
+        """,
+
+        'practice_record': """
+            CREATE TABLE IF NOT EXISTS `practice_record` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `question_id` INT NOT NULL,
+                `user_answer` TEXT,
+                `is_correct` SMALLINT,
+                `score` INT DEFAULT 0,
+                `time_spent` INT DEFAULT 0,
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_question_id` (`question_id`),
+                INDEX `idx_create_time` (`create_time`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='练习记录表'
+        """,
+
+        # ==================== 新功能表 (new_features.py) ====================
+        'learning_progress_detail': """
+            CREATE TABLE IF NOT EXISTS `learning_progress_detail` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `course_id` INT NOT NULL,
+                `chapter_id` INT,
+                `duration` INT DEFAULT 0 COMMENT '学习时长(秒)',
+                `progress` DECIMAL(5,2) DEFAULT 0.00 COMMENT '进度百分比',
+                `is_completed` SMALLINT DEFAULT 0 COMMENT '是否完成',
+                `last_position` INT DEFAULT 0 COMMENT '最后观看位置',
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_course_id` (`course_id`),
+                INDEX `idx_chapter_id` (`chapter_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='学习进度详细记录'
+        """,
+
+        'wrong_question_book': """
+            CREATE TABLE IF NOT EXISTS `wrong_question_book` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `question_id` INT NOT NULL,
+                `wrong_answer` TEXT COMMENT '错误答案',
+                `is_mastered` SMALLINT DEFAULT 0 COMMENT '是否已掌握',
+                `wrong_count` INT DEFAULT 1 COMMENT '错误次数',
+                `last_practice_time` DATETIME COMMENT '最后练习时间',
+                `note` TEXT COMMENT '笔记',
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_question_id` (`question_id`),
+                INDEX `idx_is_mastered` (`is_mastered`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='错题本'
+        """,
+
+        'study_notes': """
+            CREATE TABLE IF NOT EXISTS `study_notes` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `course_id` INT,
+                `chapter_id` INT,
+                `title` VARCHAR(200) NOT NULL,
+                `content` TEXT NOT NULL,
+                `note_type` ENUM('text', 'mindmap', 'summary', 'question') DEFAULT 'text',
+                `is_public` SMALLINT DEFAULT 0,
+                `is_ai_generated` SMALLINT DEFAULT 0,
+                `tags` VARCHAR(500),
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_course_id` (`course_id`),
+                INDEX `idx_is_public` (`is_public`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='学习笔记'
+        """,
+
+        'notifications': """
+            CREATE TABLE IF NOT EXISTS `notifications` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `title` VARCHAR(200) NOT NULL,
+                `content` TEXT NOT NULL,
+                `type` ENUM('system', 'course', 'assignment', 'reminder', 'achievement') DEFAULT 'system',
+                `priority` SMALLINT DEFAULT 0,
+                `is_read` SMALLINT DEFAULT 0,
+                `link_url` VARCHAR(500),
+                `extra_data` JSON,
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_type` (`type`),
+                INDEX `idx_is_read` (`is_read`),
+                INDEX `idx_create_time` (`create_time`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知表'
+        """,
+
+        'learning_statistics': """
+            CREATE TABLE IF NOT EXISTS `learning_statistics` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `stat_date` DATE NOT NULL,
+                `study_duration` INT DEFAULT 0 COMMENT '学习时长(秒)',
+                `chat_count` INT DEFAULT 0,
+                `practice_count` INT DEFAULT 0,
+                `practice_correct_rate` DECIMAL(5,2) DEFAULT 0.00,
+                `note_count` INT DEFAULT 0,
+                `course_progress` JSON,
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_stat_date` (`stat_date`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='学习统计'
+        """,
+
+        'study_checkin': """
+            CREATE TABLE IF NOT EXISTS `study_checkin` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `checkin_date` DATE NOT NULL,
+                `study_duration` INT DEFAULT 0,
+                `note` VARCHAR(500),
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_checkin_date` (`checkin_date`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='学习打卡'
+        """,
+
+        'achievements': """
+            CREATE TABLE IF NOT EXISTS `achievements` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `code` VARCHAR(50) NOT NULL UNIQUE,
+                `name` VARCHAR(100) NOT NULL,
+                `description` TEXT,
+                `icon` VARCHAR(200),
+                `condition_type` ENUM('study_days', 'study_hours', 'course_count', 'practice_count', 'perfect_score'),
+                `condition_value` INT DEFAULT 0,
+                `reward_points` INT DEFAULT 0,
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='学习成就'
+        """,
+
+        'user_achievements': """
+            CREATE TABLE IF NOT EXISTS `user_achievements` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `achievement_id` INT NOT NULL,
+                `achieved_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `progress` INT DEFAULT 0,
+                INDEX `idx_user_id` (`user_id`),
+                INDEX `idx_achievement_id` (`achievement_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户成就关联'
+        """,
+
+        # ==================== 漫画生成表 (comic.py) ====================
+        'comic_generation': """
+            CREATE TABLE IF NOT EXISTS `comic_generation` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `user_id` INT NOT NULL,
+                `knowledge_point` VARCHAR(500) NOT NULL COMMENT '知识点',
+                `style` ENUM('doraemon', 'ghibli', 'onepiece', 'cute', 'american', 'watercolor', 'pixel', 'ink') NOT NULL COMMENT '漫画风格',
+                `panel_count` INT DEFAULT 4 COMMENT '格数',
+                `target_audience` VARCHAR(50) DEFAULT '小学生' COMMENT '目标受众',
+                `title` VARCHAR(500) COMMENT '漫画标题',
+                `script_json` JSON COMMENT '分镜脚本JSON',
+                `image_urls` JSON COMMENT '漫画图片URL列表',
+                `final_image_url` VARCHAR(500) COMMENT '合成后的完整漫画URL',
+                `status` ENUM('pending', 'generating', 'completed', 'failed') DEFAULT 'pending' COMMENT '生成状态',
+                `error_message` TEXT COMMENT '错误信息',
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_user_id` (`user_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='漫画生成记录'
+        """,
+
+        'comic_template': """
+            CREATE TABLE IF NOT EXISTS `comic_template` (
+                `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `name` VARCHAR(100) NOT NULL COMMENT '模板名称',
+                `style` ENUM('doraemon', 'ghibli', 'onepiece', 'cute', 'american', 'watercolor', 'pixel', 'ink') NOT NULL UNIQUE,
+                `description` TEXT COMMENT '风格描述',
+                `system_prompt` TEXT COMMENT '系统提示词',
+                `style_prompt` TEXT COMMENT '风格描述Prompt',
+                `negative_prompt` TEXT COMMENT '负面Prompt',
+                `example_image` VARCHAR(500) COMMENT '示例图片',
+                `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='漫画模板'
         """
     }
 

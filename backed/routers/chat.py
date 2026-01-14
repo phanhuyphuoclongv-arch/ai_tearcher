@@ -208,6 +208,27 @@ async def multimodal_chat(
     start_time = time.time()
     session_id = session_id or str(uuid.uuid4())
 
+    # 获取历史对话上下文（最近10轮）
+    history_context = ""
+    if session_id:
+        history_records = db.query(ChatHistory).filter(
+            ChatHistory.session_id == session_id,
+            ChatHistory.user_id == current_user.id
+        ).order_by(ChatHistory.create_time.desc()).limit(10).all()
+
+        if history_records:
+            # 按时间正序排列
+            history_records = list(reversed(history_records))
+            history_parts = []
+            for record in history_records:
+                if record.question:
+                    history_parts.append(f"用户: {record.question}")
+                if record.answer:
+                    # 限制长度，避免上下文过长
+                    answer_preview = record.answer[:1500] if len(record.answer) > 1500 else record.answer
+                    history_parts.append(f"AI助教: {answer_preview}")
+            history_context = "\n".join(history_parts)
+
     # 处理上传的文件
     file_contents = []
     for file in files:
@@ -267,6 +288,10 @@ async def multimodal_chat(
 
     # 构建增强的提示词
     enhanced_prompt = question
+
+    # 添加历史对话上下文
+    if history_context:
+        enhanced_prompt = f"--- 历史对话记录 ---\n{history_context}\n\n--- 当前问题 ---\n{question}"
 
     # 添加文件内容到提示词
     if file_contents:
@@ -342,6 +367,13 @@ async def multimodal_chat(
 
     # 计算响应时间
     response_time = int((time.time() - start_time) * 1000)
+
+    # 调试日志：打印RAG检索结果
+    print(f"[RAG调试] enable_rag={enable_rag}, rag_used={rag_used}")
+    print(f"[RAG调试] citations数量: {len(citations)}")
+    if citations:
+        for i, c in enumerate(citations):
+            print(f"[RAG调试] citation[{i}]: source={c.get('source')}, score={c.get('score')}")
 
     # 保存对话记录
     chat_history = ChatHistory(

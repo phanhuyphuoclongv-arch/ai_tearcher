@@ -68,6 +68,12 @@ const router = createRouter({
           meta: { title: '博客工作室' }
         },
         {
+          path: 'blog-studio',
+          name: 'BlogStudio',
+          component: () => import('../views/BlogStudio.vue'),
+          meta: { title: '博客工作室' }
+        },
+        {
           path: 'podcast',
           name: 'Podcast',
           component: () => import('../views/PodcastStudio.vue'),
@@ -104,6 +110,12 @@ const router = createRouter({
           meta: { title: '知识图谱' }
         },
         {
+          path: 'mindmap-studio',
+          name: 'MindmapStudio',
+          component: () => import('../views/MindmapStudio.vue'),
+          meta: { title: '思维导图工作室' }
+        },
+        {
           path: 'learning-progress',
           name: 'LearningProgress',
           component: () => import('../views/LearningProgress.vue'),
@@ -132,6 +144,12 @@ const router = createRouter({
           name: 'Dashboard',
           component: () => import('../views/Dashboard.vue'),
           meta: { title: '数据统计' }
+        },
+        {
+          path: 'admin-console',
+          name: 'AdminConsole',
+          component: () => import('../views/AdminConsole.vue'),
+          meta: { title: '管理员控制台', roles: ['admin'] }
         }
       ]
     }

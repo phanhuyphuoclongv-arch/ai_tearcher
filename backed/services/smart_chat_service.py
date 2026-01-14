@@ -258,7 +258,7 @@ class SmartChatService:
         """获取RAG检索上下文"""
         try:
             from services.enhanced_rag_service import EnhancedRAGService
-            rag_service = EnhancedRAGService(self.db)
+            rag_service = EnhancedRAGService(self.db, self.ai_service)
             result = await rag_service.retrieve_and_generate(
                 query=question,
                 course_id=course_id,

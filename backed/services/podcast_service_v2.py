@@ -337,22 +337,43 @@ class PodcastServiceV2:
         # 去掉[A]、[B]等说话人标记
         text = re.sub(r'\[[AB]\]\s*', '', text)
 
-        # 去掉**粗体**标记 - 使用更宽松的匹配
-        text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text)
+        # 去掉 **主持人A:** 或 **主持人B:** 等格式
+        text = re.sub(r'\*\*主持人[AB][:：]\*\*\s*', '', text)
+        text = re.sub(r'\*\*Host\s*[AB][:：]\*\*\s*', '', text, flags=re.IGNORECASE)
+        text = re.sub(r'\*\*Speaker\s*[AB][:：]\*\*\s*', '', text, flags=re.IGNORECASE)
+
+        # 去掉 主持人A: 或 主持人B: 等格式（不带星号）
+        text = re.sub(r'主持人[AB][:：]\s*', '', text)
+        text = re.sub(r'Host\s*[AB][:：]\s*', '', text, flags=re.IGNORECASE)
+        text = re.sub(r'Speaker\s*[AB][:：]\s*', '', text, flags=re.IGNORECASE)
+
+        # 去掉**粗体**标记 - 使用更宽松的匹配，处理跨行情况
+        text = re.sub(r'\*\*([^*]*?)\*\*', r'\1', text, flags=re.DOTALL)
 
         # 去掉*斜体*标记 - 使用更宽松的匹配
         text = re.sub(r'(?<!\*)\*([^*]+)\*(?!\*)', r'\1', text)
 
+        # 去掉__粗体__标记
+        text = re.sub(r'__([^_]+)__', r'\1', text)
+
+        # 去掉_斜体_标记
+        text = re.sub(r'(?<!_)_([^_]+)_(?!_)', r'\1', text)
+
         # 去掉所有剩余的星号（包括单个、双个、多个）
         text = re.sub(r'\*+', '', text)
 
+        # 去掉所有剩余的下划线连续符号
+        text = re.sub(r'_{2,}', '', text)
+
         # 去掉`代码`标记
         text = re.sub(r'`([^`]+)`', r'\1', text)
+        # 去掉代码块 ```code```
+        text = re.sub(r'```[\s\S]*?```', '', text)
         # 去掉单独的反引号
         text = re.sub(r'`+', '', text)
 
         # 去掉Markdown标题标记
-        text = re.sub(r'#+\s+', '', text)
+        text = re.sub(r'^#+\s*', '', text, flags=re.MULTILINE)
 
         # 去掉Markdown链接，保留文本
         text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
@@ -367,14 +388,15 @@ class PodcastServiceV2:
         # 去掉多余的空行
         text = re.sub(r'\n{2,}', '\n', text)
 
-        # 最终清理：确保没有遗漏的星号
+        # 最终清理：确保没有遗漏的星号和特殊符号
         text = text.replace('*', '')
+        text = text.replace('#', '')
 
         # 去掉首尾空白
         result = text.strip()
 
         # 调试日志：如果清理前后不同，打印出来
-        if '*' in original_text:
+        if '*' in original_text or '**' in original_text:
             print(f"[TTS清理] 原文含星号: {original_text[:100]}...")
             print(f"[TTS清理] 清理后: {result[:100]}...")
 

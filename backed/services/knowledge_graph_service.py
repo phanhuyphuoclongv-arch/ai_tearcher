@@ -201,7 +201,7 @@ class KnowledgeGraphService:
 1. 准确识别实体的类型，优先抽取核心概念
 2. 为每个实体提供简短描述（20字以内）
 3. 评估实体的重要性（1-10分，10分最重要）
-4. 实体数量控制在{max_entities}个以内
+4. 实体数量控制在15-20个以内（不要超过20个）
 5. 关系要有意义，避免过于宽泛的related_to
 6. 确保所有关系的source和target都在entities中存在
 
@@ -309,39 +309,72 @@ class KnowledgeGraphService:
 ## 领域
 {domain}
 
+## 节点类型说明（必须为每个节点指定nodeType）
+- concept: 概念（绿色）- 核心概念、基本概念
+- definition: 定义（深蓝色）- 定义、解释
+- formula: 公式（金色）- 公式、方程、表达式
+- theorem: 定理（黄绿色）- 定理、定律、原理
+- method: 解题套路（粉红色）- 方法、步骤、技巧
+- pitfall: 易错点（红色）- 易错点、注意事项、常见错误
+- question_type: 题型（青色）- 题型分类、考点
+- example: 例题（紫色）- 例子、案例、示例
+- summary: 总结（蓝色）- 总结、归纳
+- tip: 提示（橙色）- 提示、建议、技巧
+
 ## 生成要求
 1. 第一层：4-6个主要分支，代表核心维度
 2. 第二层：每个分支下2-4个子节点
 3. 第三层（如需要）：更细节的知识点
-4. 节点名称简洁（2-8个字为宜）
-5. 结构要逻辑清晰，便于记忆
-6. 覆盖主题的核心知识点
+4. 节点名称简洁（2-10个字为宜）
+5. **每个节点必须包含nodeType字段**，根据内容性质选择合适的类型
+6. 结构要逻辑清晰，便于记忆
+7. 覆盖主题的核心知识点
 
 ## 分支设计建议
 对于技术概念，可以从以下维度展开：
-- 定义/是什么
-- 原理/怎么工作
-- 类型/有哪些
-- 应用/用在哪
-- 优缺点
-- 相关概念
+- 定义/是什么 (nodeType: definition)
+- 原理/怎么工作 (nodeType: concept)
+- 类型/有哪些 (nodeType: concept)
+- 公式/表达式 (nodeType: formula)
+- 应用/用在哪 (nodeType: example)
+- 易错点 (nodeType: pitfall)
+- 解题方法 (nodeType: method)
 
 ## 输出格式（JSON，ECharts树图格式）
 {{
     "name": "{topic}",
+    "nodeType": "concept",
     "children": [
         {{
-            "name": "分支1",
+            "name": "基本概念",
+            "nodeType": "definition",
             "children": [
-                {{"name": "子节点1"}},
-                {{"name": "子节点2"}}
+                {{"name": "定义1", "nodeType": "definition"}},
+                {{"name": "定义2", "nodeType": "definition"}}
             ]
         }},
         {{
-            "name": "分支2",
+            "name": "核心公式",
+            "nodeType": "formula",
             "children": [
-                {{"name": "子节点A"}},
-                {{"name": "子节点B"}}
+                {{"name": "公式1", "nodeType": "formula"}},
+                {{"name": "公式2", "nodeType": "formula"}}
+            ]
+        }},
+        {{
+            "name": "解题方法",
+            "nodeType": "method",
+            "children": [
+                {{"name": "方法1", "nodeType": "method"}},
+                {{"name": "易错点", "nodeType": "pitfall"}}
+            ]
+        }},
+        {{
+            "name": "典型例题",
+            "nodeType": "example",
+            "children": [
+                {{"name": "例题1", "nodeType": "example"}},
+                {{"name": "例题2", "nodeType": "example"}}
             ]
         }}
     ]
@@ -400,7 +433,7 @@ class KnowledgeGraphService:
                 print(f"[KG DEBUG] 课程不存在: {course_id}")
                 return KnowledgeGraph(entities=[], relations=[])
 
-            domain = course.name
+            domain = course.title  # Course模型使用title字段而不是name
             logger.info(f"开始为课程生成知识图谱: {domain} (ID: {course_id})")
             print(f"[KG DEBUG] 课程名称: {domain}")
 
@@ -476,7 +509,7 @@ class KnowledgeGraphService:
 - part_of: A属于B
 
 ## 生成要求
-1. 生成{max_entities}个左右的核心实体
+1. 生成15-20个核心实体（不要超过20个）
 2. 实体之间要有合理的关系连接
 3. 覆盖该主题的核心知识点
 4. 为每个实体提供简短描述（20字以内）

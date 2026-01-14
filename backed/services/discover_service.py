@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from models import DocumentChunk
 from services.enhanced_rag_service import EnhancedRAGService, Citation
+from services.ai_service import AIService
 
 
 class DiscoverService:
@@ -15,7 +16,8 @@ class DiscoverService:
 
     def __init__(self, db: Session):
         self.db = db
-        self.rag_service = EnhancedRAGService(db)
+        self.ai_service = AIService()
+        self.rag_service = EnhancedRAGService(db, self.ai_service)
 
     def discover_sources(
         self,

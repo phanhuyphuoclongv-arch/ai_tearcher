@@ -248,6 +248,52 @@ class TTSService:
     def __init__(self):
         self.audio_dir = AUDIO_DIR
 
+    def _clean_text_for_tts(self, text: str) -> str:
+        """清理文本，移除Markdown格式和特殊符号"""
+        # 去掉 **主持人A:** 或 **主持人B:** 等格式
+        text = re.sub(r'\*\*主持人[AB][:：]\*\*\s*', '', text)
+        text = re.sub(r'\*\*Host\s*[AB][:：]\*\*\s*', '', text, flags=re.IGNORECASE)
+
+        # 去掉 主持人A: 等格式（不带星号）
+        text = re.sub(r'主持人[AB][:：]\s*', '', text)
+
+        # 去掉[A]、[B]等说话人标记
+        text = re.sub(r'\[[AB]\]\s*', '', text)
+
+        # 去掉**粗体**标记
+        text = re.sub(r'\*\*([^*]*?)\*\*', r'\1', text, flags=re.DOTALL)
+
+        # 去掉*斜体*标记
+        text = re.sub(r'(?<!\*)\*([^*]+)\*(?!\*)', r'\1', text)
+
+        # 去掉__粗体__和_斜体_标记
+        text = re.sub(r'__([^_]+)__', r'\1', text)
+        text = re.sub(r'(?<!_)_([^_]+)_(?!_)', r'\1', text)
+
+        # 去掉所有剩余的星号
+        text = re.sub(r'\*+', '', text)
+
+        # 去掉代码标记
+        text = re.sub(r'`([^`]+)`', r'\1', text)
+        text = re.sub(r'```[\s\S]*?```', '', text)
+        text = re.sub(r'`+', '', text)
+
+        # 去掉Markdown标题标记
+        text = re.sub(r'^#+\s*', '', text, flags=re.MULTILINE)
+
+        # 去掉Markdown链接
+        text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
+
+        # 去掉列表标记
+        text = re.sub(r'^\s*[-*+]\s+', '', text, flags=re.MULTILINE)
+        text = re.sub(r'^\s*\d+\.\s+', '', text, flags=re.MULTILINE)
+
+        # 最终清理
+        text = text.replace('*', '')
+        text = text.replace('#', '')
+
+        return text.strip()
+
     def get_available_voices(self, language: str = None) -> List[Dict]:
         """获取可用音色列表"""
         voices = []
@@ -335,6 +381,9 @@ class TTSService:
         合成语音
         返回音频文件路径
         """
+        # 清理文本，移除Markdown格式（最后一道防线）
+        text = self._clean_text_for_tts(text)
+
         profile = VOICE_PROFILES.get(voice_profile_id)
         if not profile:
             profile = VOICE_PROFILES["zh_xiaoxiao"]

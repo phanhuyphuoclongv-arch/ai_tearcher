@@ -204,7 +204,7 @@ class AIService:
                     "model": self.model_name,
                     "messages": messages,
                     "temperature": 0.7,
-                    "max_tokens": 1000
+                    "max_tokens": 8000  # 增加到8000以支持知识图谱等长输出
                 }
             )
             

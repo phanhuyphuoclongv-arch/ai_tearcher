@@ -424,7 +424,8 @@ export function getKnowledgeGraph(params) {
   return request({
     url: '/knowledge-graph',
     method: 'get',
-    params
+    params,
+    timeout: 180000  // 增加到3分钟，因为LLM生成需要时间
   })
 }
 
@@ -458,6 +459,16 @@ export function graphRAGQuery(data) {
 
 // 从文本抽取知识图谱
 export function extractKnowledgeGraph(data) {
+  return request({
+    url: '/knowledge-graph/extract',
+    method: 'post',
+    data,
+    timeout: 120000
+  })
+}
+
+// AI生成知识图谱（从文本抽取）
+export function generateKnowledgeGraph(data) {
   return request({
     url: '/knowledge-graph/extract',
     method: 'post',
@@ -848,6 +859,92 @@ export function updateUserProfile(data) {
     url: '/chat/profile',
     method: 'put',
     data
+  })
+}
+
+// ==================== 论文搜索与引用 ====================
+
+// 搜索论文
+export function searchPapers(data) {
+  return request({
+    url: '/papers/search',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 为段落/声明查找引用
+export function findCitationsForClaim(data) {
+  return request({
+    url: '/papers/find-citations',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 格式化引用
+export function formatCitations(data) {
+  return request({
+    url: '/papers/format',
+    method: 'post',
+    data
+  })
+}
+
+// 导出BibTeX
+export function exportBibtex(papers) {
+  return request({
+    url: '/papers/export-bibtex',
+    method: 'post',
+    data: papers
+  })
+}
+
+// 通过DOI获取论文
+export function getPaperByDoi(doi) {
+  return request({
+    url: '/papers/doi/' + encodeURIComponent(doi),
+    method: 'get'
+  })
+}
+
+// 获取支持的引用格式
+export function getCitationStyles() {
+  return request({
+    url: '/papers/citation-styles',
+    method: 'get'
+  })
+}
+
+// 为段落查找引用（一键找引用）
+export function findCitationsForParagraph(data) {
+  return request({
+    url: '/papers/workflow/find-for-paragraph',
+    method: 'post',
+    data,
+    timeout: 120000
+  })
+}
+
+// 处理文档引用
+export function processDocumentCitations(data) {
+  return request({
+    url: '/papers/workflow/process-document',
+    method: 'post',
+    data,
+    timeout: 180000
+  })
+}
+
+// 分析段落引用状态
+export function analyzeParagraphs(data) {
+  return request({
+    url: '/papers/workflow/analyze-paragraphs',
+    method: 'post',
+    data,
+    timeout: 60000
   })
 }
 
