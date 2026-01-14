@@ -35,27 +35,6 @@ router = APIRouter(prefix="/comic", tags=["漫画生成"])
 # ==================== 漫画风格配置 ====================
 
 COMIC_STYLES = {
-    ComicStyle.doraemon: {
-        "name": "哆啦A梦风格",
-        "description": "简单圆润的线条，明亮可爱的色彩，充满未来感的道具",
-        "system_prompt": "你是一位专业的漫画编剧，擅长用哆啦A梦风格创作教育漫画。风格特点：简单可爱、充满想象��、科学知识与趣味故事结合。",
-        "style_prompt": "Doraemon manga style, simple round lines, bright cute colors, futuristic gadgets, children's educational manga, Japanese anime style",
-        "negative_prompt": "realistic, dark, scary, violent, complex details"
-    },
-    ComicStyle.ghibli: {
-        "name": "吉卜力风格",
-        "description": "水彩美学，梦幻氛围，温馨治愈的画面",
-        "system_prompt": "你是一位专业的漫画编剧，擅长用吉卜力风格创作教育漫画。风格特点：水彩画风、温馨治愈、自然与科学的美妙结合。",
-        "style_prompt": "Studio Ghibli anime style, watercolor aesthetic, dreamy atmosphere, soft colors, beautiful nature scenes, healing manga",
-        "negative_prompt": "dark, scary, violent, sharp lines, industrial, urban"
-    },
-    ComicStyle.onepiece: {
-        "name": "海贼王���格",
-        "description": "动态姿势，夸张表情，热血冒险氛围",
-        "system_prompt": "你是一位专业的漫画编剧，擅长用海贼王风格创作教育漫画。风格特点：热血冒险、夸张表现、友情与努力的价值观。",
-        "style_prompt": "One Piece manga style, dynamic poses, exaggerated expressions, adventure atmosphere, action-packed, Japanese shonen manga",
-        "negative_prompt": "static, boring, realistic, dark horror"
-    },
     ComicStyle.cute: {
         "name": "Q版可爱风格",
         "description": "大头小身体，超级Q萌，适合儿童",
@@ -90,6 +69,41 @@ COMIC_STYLES = {
         "system_prompt": "你是一位专业的漫画编剧，擅长用中国水墨风格创作教育漫画。风格特点：中国传统美学、水墨笔触、简约艺术。",
         "style_prompt": "Chinese ink wash painting style, traditional brush strokes, minimalist art, ink painting aesthetic, oriental style",
         "negative_prompt": "colorful, western style, realistic photo, digital"
+    },
+    ComicStyle.flat: {
+        "name": "简约扁平风格",
+        "description": "现代扁平设计，简洁明快，色彩鲜明",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用简约扁平风格创作教育漫画。风格特点：现代简洁、扁平设计、色彩鲜明、易读性强。",
+        "style_prompt": "Flat design illustration, minimalist vector art, clean simple shapes, vibrant solid colors, modern educational style, infographic style",
+        "negative_prompt": "realistic, 3D, gradient, shadow, complex details, textured"
+    },
+    ComicStyle.sketch: {
+        "name": "手绘素描风格",
+        "description": "铅笔手绘质感，艺术气息，温馨自然",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用手绘素描风格创作教育漫画。风格特点：手绘质感、铅笔线条、温馨自然、艺术气息。",
+        "style_prompt": "Hand-drawn pencil sketch style, charcoal illustration, rough pencil lines, textured paper look, artistic educational illustration, warm and organic",
+        "negative_prompt": "digital, clean vector, 3D render, photographic, bright colors"
+    },
+    ComicStyle.cyberpunk: {
+        "name": "赛博朋克风格",
+        "description": "未来科技感，霓虹灯光，前卫时尚",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用赛博朋克风格创作教育漫画。风格特点：未来科技感、霓虹灯光、前卫时尚、科技教育。",
+        "style_prompt": "Cyberpunk style, futuristic neon colors, holographic effects, high-tech atmosphere, digital art, glowing lights, sci-fi educational manga",
+        "negative_prompt": "traditional, vintage, rustic, natural, pastel colors"
+    },
+    ComicStyle.retro: {
+        "name": "复古卡通风格",
+        "description": "90年代动画风格，怀旧温馨，经典卡通",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用复古卡通风格创作教育漫画。风格特点：90年代动画、怀旧温馨、经典卡通、童年回忆。",
+        "style_prompt": "1990s retro cartoon style, classic animation look, warm nostalgic colors, hand-drawn animation feel, vintage educational cartoon, childhood memories",
+        "negative_prompt": "modern digital, hyper-realistic, 3D, dark, gritty"
+    },
+    ComicStyle.scifi: {
+        "name": "未来科技风格",
+        "description": "科幻科技感，太空探索，前沿知识",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用未来科技风格创作教育漫画。风格特点：科幻科技感、太空探索、前沿知识、未来世界。",
+        "style_prompt": "Science fiction style, futuristic technology, space exploration, advanced tech visualization, clean modern lines, holographic interfaces, futuristic educational art",
+        "negative_prompt": "steampunk, vintage, rustic, traditional, hand-drawn"
     }
 }
 
@@ -100,9 +114,13 @@ DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY", "")
 QWEN_API_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
 WANXIANG_API_URL = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text2image/image-synthesis"
 
-# 智谱AI配置
+# 智谱AI配置（备用）
 ZHIPU_API_KEY = os.getenv("ZHIPU_API_KEY", "")
 ZHIPU_IMAGE_API_URL = "https://open.bigmodel.cn/api/paas/v4/images/generations"
+
+# Together AI配置（推荐使用）
+TOGETHER_API_KEY = os.getenv("TOGETHER_API_KEY", "")
+TOGETHER_IMAGE_API_URL = "https://api.together.xyz/v1/images/generations"
 
 
 # ==================== 核心生成函数 ====================
@@ -132,6 +150,11 @@ async def generate_comic_script(
    - 与知识点相关的具体视觉元素
    - 颜色和构图建议
 5. 确保每一格的画面都紧密围绕知识点展开
+6. 如果有角色对话，必须根据画面中说话人物的位置指定bubble_position：
+   - 人物在左侧 → "top_left" 或 "bottom_left"
+   - 人物在右侧 → "top_right" 或 "bottom_right"
+   - 人物在中间 → "center"
+   - 根据人物的上半身位置选择top或bottom
 
 请按以下JSON格式返回：
 {{
@@ -142,6 +165,7 @@ async def generate_comic_script(
             "scene_description": "详细的场景描述",
             "character_dialogue": "角色说的话（可选）",
             "narration": "旁白文字（可选）",
+            "bubble_position": "top_left",
             "visual_prompt": "极其详细的画面描述，包括角色、动作、背景、颜色、构图等，确保AI能准确生成与知识点相关的图像"
         }}
     ]
@@ -193,41 +217,85 @@ async def generate_panel_image(
 
     style_config = COMIC_STYLES[style]
 
-    # 构建详细的图像生成prompt - 风格放在最前面强调
-    visual_prompt = f"""IMPORTANT: This image MUST be in {style_config['name']} style!
+    # 每个风格对应的角色描述（通用，不涉及具体IP角色）
+    style_characters = {
+        "cute": "adorable chibi children with big heads and large expressive eyes, kawaii style",
+        "american": "heroic students with dynamic poses, colorful costumes, expressive characters",
+        "watercolor": "friendly children with warm smiles, cute animals, soft hand-painted style",
+        "pixel": "cute 16-bit pixel characters, retro RPG game style, blocky design",
+        "ink": "elegant students with traditional clothing, gentle expressions, ink painting style",
+        "flat": "modern stylized students, clean simple character designs",
+        "sketch": "hand-drawn character sketches, rough pencil style",
+        "cyberpunk": "futuristic students with tech accessories, sci-fi style",
+        "retro": "classic cartoon style children, vintage student designs",
+        "scifi": "future space explorers, advanced technology users"
+    }
 
-Style Reference: {style_config['style_prompt']}
+    # 获取当前风格的角色名字
+    characters = style_characters.get(style.value, style_config.get('characters', ''))
+
+    # 质量增强词
+    quality_enhancers = [
+        "masterpiece",
+        "best quality",
+        "high resolution",
+        "professional manga illustration",
+        "clean lines",
+        "vibrant colors",
+        "perfect composition",
+        "detailed artwork",
+        "anime style",
+        "2D cel shading"
+    ]
+
+    # 漫画特征增强
+    manga_style_enhancers = [
+        "manga panel",
+        "comic book style",
+        "expressive characters",
+        "dynamic angle",
+        "clear visual storytelling",
+        "engaging scene",
+        "atmospheric lighting"
+    ]
+
+    # 构建优化的图像生成prompt
+    visual_prompt = f"""{style_config['style_prompt']}
+
+Main Characters: {characters}
 
 Scene Description: {scene_description}
 
-Character Design:
-- Characters MUST match the {style_config['name']} art style exactly
-- Follow the style reference for character proportions, expressions, and features
-- Ensure consistent art style throughout the illustration
+Style Enhancers: {', '.join(quality_enhancers)}
 
-Composition:
-- Clear visual representation of the knowledge point
-- Characters actively demonstrating or learning the concept
-- Relevant educational props and background elements
-- Vibrant colors, engaging for students
+Manga Style: {', '.join(manga_style_enhancers)}
 
-Technical Quality:
-- Professional manga illustration
-- High detail, clean lines
-- NO text, letters, numbers, or watermarks in the image
+Composition Rules:
+- Characters should be the main focus
+- Clear visual representation of the educational concept
+- Engaging and interesting composition
+- Professional manga artwork quality
+- No text, speech bubbles, or watermarks in the image
+- Pure illustration style
 
-CRITICAL: The entire image must follow {style_config['name']} style consistently."""
+Technical Requirements:
+- Sharp clean lines
+- Rich saturated colors
+- Perfect lighting and shading
+- High detail character expressions
+- Authentic manga aesthetic"""
 
+    # 使用智谱AI
     headers = {
         "Authorization": f"Bearer {ZHIPU_API_KEY}",
         "Content-Type": "application/json"
     }
 
+    # 智谱AI payload
     payload = {
         "model": "cogview-3-flash",
         "prompt": visual_prompt,
-        "size": "1024x1024",
-        "n": 1
+        "size": "1024x1024"
     }
 
     try:
@@ -264,7 +332,7 @@ CRITICAL: The entire image must follow {style_config['name']} style consistently
     except Exception as e:
         # 如果图像生成失败，返回占位图片URL
         print(f"✗ 图像生成失败: {str(e)}")
-        placeholder_url = f"https://placehold.co/512x512/667eea/ffffff?text=Generation+Failed"
+        placeholder_url = f"https://placehold.co/512x512/ff6b6b/ffffff?text={str(e)[:20]}"
         return placeholder_url
 
 
@@ -356,9 +424,28 @@ def compose_comic_with_bubbles(
                         bubble_width = min(text_width + padding_bubble * 2, panel_size - 40)
                         bubble_height = max(text_height + padding_bubble * 2, 50)
 
-                        # 气泡位置（默认在左上角）
-                        bubble_x = x + 15
-                        bubble_y = y + 15
+                        # 根据bubble_position决定气泡位置
+                        bubble_pos = panel_data.get("bubble_position", "top_left")
+
+                        if bubble_pos == "top_left":
+                            bubble_x = x + 15
+                            bubble_y = y + 15
+                        elif bubble_pos == "top_right":
+                            bubble_x = x + panel_size - bubble_width - 15
+                            bubble_y = y + 15
+                        elif bubble_pos == "bottom_left":
+                            bubble_x = x + 15
+                            bubble_y = y + panel_size - bubble_height - 15
+                        elif bubble_pos == "bottom_right":
+                            bubble_x = x + panel_size - bubble_width - 15
+                            bubble_y = y + panel_size - bubble_height - 15
+                        elif bubble_pos == "center":
+                            bubble_x = x + (panel_size - bubble_width) // 2
+                            bubble_y = y + (panel_size - bubble_height) // 2
+                        else:
+                            # 默认左上角
+                            bubble_x = x + 15
+                            bubble_y = y + 15
 
                         # 绘制圆角矩形背景（使用函数开头的draw对象）
                         corner_radius = 10
@@ -423,7 +510,8 @@ async def get_comic_styles():
         styles.append(ComicStyleInfo(
             style=style_key.value,
             name=style_config["name"],
-            description=style_config["description"]
+            description=style_config["description"],
+            characters=style_config.get("characters", "")
         ))
 
     return ComicStyleListResponse(styles=styles)
@@ -474,17 +562,24 @@ async def generate_comic_background(
     """后台生成漫画任务"""
     from database import SessionLocal
 
+    print(f"\n{'='*60}")
+    print(f"开始生成漫画 ID={comic_id}, 知识点={request.knowledge_point}")
+    print(f"{'='*60}\n")
+
     db = SessionLocal()
     try:
         comic = db.query(ComicGeneration).filter(ComicGeneration.id == comic_id).first()
         if not comic:
+            print(f"❌ 错误：找不到漫画 ID={comic_id}")
             return
 
         # 更新状态为生成中
         comic.status = "generating"
         db.commit()
+        print(f"✓ 状态已更新为 generating")
 
         # 1. 生成分镜脚本
+        print(f"\n[步骤1] 开始生成分镜脚本...")
         script = await generate_comic_script(
             request.knowledge_point,
             request.style,
@@ -494,33 +589,48 @@ async def generate_comic_background(
         comic.script_json = script
         comic.title = script.get("title", f"{request.knowledge_point}漫画")
         db.commit()
+        print(f"✓ 分镜脚本生成完成，标题：{comic.title}")
+        print(f"  共 {len(script.get('panels', []))} 格")
 
         # 2. 生成每格图片
+        print(f"\n[步骤2] 开始生成图片...")
         image_urls = []
         for panel in script.get("panels", []):
+            print(f"\n  → 准备生成第 {panel['panel_number']} 格...")
+            print(f"     visual_prompt: {panel.get('visual_prompt', '')[:100]}...")
             img_url = await generate_panel_image(
                 panel["visual_prompt"],
                 request.style,
                 panel["panel_number"]
             )
             image_urls.append(img_url)
+            print(f"     ✓ 图片URL: {img_url}")
 
         comic.image_urls = image_urls
         db.commit()
+        print(f"\n✓ 所有图片生成完成，共 {len(image_urls)} 张")
 
         # 3. 合成完整漫画
+        print(f"\n[步骤3] 开始合成漫画...")
         output_dir = "static/comics"
         output_filename = f"comic_{comic_id}_{int(datetime.now().timestamp())}.png"
         output_path = f"{output_dir}/{output_filename}"
 
         composed_path = compose_comic_with_bubbles(image_urls, script, output_path)
+        print(f"✓ 漫画合成完成：{composed_path}")
 
         # 4. 更新完成状态
         comic.status = "completed"
         comic.final_image_url = f"/static/comics/{output_filename}"
         db.commit()
+        print(f"\n{'='*60}")
+        print(f"✓✓✓ 漫画生成完成！")
+        print(f"{'='*60}\n")
 
     except Exception as e:
+        print(f"\n❌❌❌ 生成失败：{str(e)}")
+        import traceback
+        traceback.print_exc()
         comic.status = "failed"
         comic.error_message = str(e)
         db.commit()

@@ -10,14 +10,16 @@ import enum
 
 class ComicStyle(str, enum.Enum):
     """漫画风格"""
-    doraemon = "doraemon"           # 哆啦A梦风格
-    ghibli = "ghibli"               # 吉卜力风格
-    onepiece = "onepiece"           # 海贼王风格
     cute = "cute"                   # Q版可爱风格
     american = "american"           # 美漫风格
     watercolor = "watercolor"       # 水彩教育风格
     pixel = "pixel"                 # 像素风格
     ink = "ink"                     # 中国水墨风格
+    flat = "flat"                   # 简约扁平风格
+    sketch = "sketch"               # 手绘素描风格
+    cyberpunk = "cyberpunk"         # 赛博朋克风格
+    retro = "retro"                 # 复古卡通风格
+    scifi = "scifi"                 # 未来科技风格
 
 
 class ComicGeneration(Base):
