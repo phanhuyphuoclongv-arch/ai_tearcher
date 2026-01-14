@@ -739,16 +739,34 @@ export function getUnreadCount() {
 
 // ==================== 数据统计仪表板 ====================
 
-export function getDashboardOverview() {
+export function getDashboardOverview(timePeriod = 'week') {
   return request({
     url: '/dashboard/overview',
-    method: 'get'
+    method: 'get',
+    params: { time_period: timePeriod }
   })
 }
 
 export function getDashboardCourseProgress() {
   return request({
     url: '/dashboard/course-progress',
+    method: 'get'
+  })
+}
+
+// 获取薄弱知识点
+export function getWeakPoints(limit = 6) {
+  return request({
+    url: '/dashboard/weak-points',
+    method: 'get',
+    params: { limit }
+  })
+}
+
+// 获取AI学习建议
+export function getAISuggestions() {
+  return request({
+    url: '/dashboard/suggestions',
     method: 'get'
   })
 }
@@ -1076,6 +1094,46 @@ export function exportLatex(data) {
     method: 'post',
     data,
     responseType: 'blob'
+  })
+}
+
+// ==================== 多Agent并行教学系统 ====================
+
+// 并行教学
+export function parallelTeach(data) {
+  return request({
+    url: '/parallel-tutor/teach',
+    method: 'post',
+    data,
+    timeout: 120000
+  })
+}
+
+// 获取并行教学系统状态
+export function getParallelTutorStatus() {
+  return request({
+    url: '/parallel-tutor/status',
+    method: 'get'
+  })
+}
+
+// 仅获取知识讲解
+export function getKnowledgeOnly(topic, courseId) {
+  return request({
+    url: '/parallel-tutor/knowledge-only',
+    method: 'post',
+    params: { topic, course_id: courseId },
+    timeout: 60000
+  })
+}
+
+// 仅生成练习题
+export function getQuizOnly(topic, count, difficulty) {
+  return request({
+    url: '/parallel-tutor/quiz-only',
+    method: 'post',
+    params: { topic, count, difficulty },
+    timeout: 60000
   })
 }
 

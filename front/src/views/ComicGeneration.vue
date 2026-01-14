@@ -20,7 +20,7 @@
                 v-model="comicForm.knowledge_point"
                 type="textarea"
                 :rows="3"
-                placeholder="例如：光合作用、牛顿第一定律、水的蒸发..."
+                placeholder="输入课程中的知识点，例如：Python函数定义、数据结构与算法、光合作用原理、牛顿运动定律..."
                 maxlength="500"
                 show-word-limit
               />

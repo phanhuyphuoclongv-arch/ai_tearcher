@@ -110,17 +110,18 @@ COMIC_STYLES = {
 
 # ==================== API密钥配置 ====================
 
-DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY", "")
-QWEN_API_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
-WANXIANG_API_URL = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text2image/image-synthesis"
+# Claude API配置（用于脚本生成）
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "")
+MODEL_NAME = os.getenv("MODEL_NAME", "claude-sonnet-4-5-20250929")
 
-# 智谱AI配置（备用）
+# 智谱AI配置（用于图片生成）
 ZHIPU_API_KEY = os.getenv("ZHIPU_API_KEY", "")
 ZHIPU_IMAGE_API_URL = "https://open.bigmodel.cn/api/paas/v4/images/generations"
 
-# Together AI配置（推荐使用）
+# 备用配置
+DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY", "")
 TOGETHER_API_KEY = os.getenv("TOGETHER_API_KEY", "")
-TOGETHER_IMAGE_API_URL = "https://api.together.xyz/v1/images/generations"
 
 
 # ==================== 核心生成函数 ====================
@@ -131,7 +132,7 @@ async def generate_comic_script(
     panel_count: int,
     target_audience: str
 ) -> dict:
-    """使用通义千问生成分镜脚本"""
+    """使用Claude生成分镜脚本"""
 
     style_config = COMIC_STYLES[style]
 
@@ -141,24 +142,32 @@ async def generate_comic_script(
 风格：{style_config['name']}
 
 要求：
-1. 每格漫画包含：场景描述、角色对话（可选）、旁白（���选）
-2. 将知识点融入有趣的故事情节，确保知识点被准确呈现
-3. 语言简洁生动，适合{target_audience}理解
-4. visual_prompt必须非常详细地描述画面内容，包括：
+1. 首先定义1-2个主要角色，包括固定的外观特征（发型、发色、服装颜色、配饰等），这些特征在所有分镜中必须保持完全一致
+2. 每格漫画包含：场景描述、角色对话（可选）、旁白（可选）
+3. 将知识点融入有趣的故事情节，确保知识点被准确呈现
+4. 语言简洁生动，适合{target_audience}理解
+5. visual_prompt必须非常详细地描述画面内容，包括：
+   - 在开头明确重复角色的固定外观特征（例如："小明：短黑发、蓝色T恤、黑框眼镜"），确保每一格的角色外观完全一致
    - 主要角色的动作和表情
    - 背景环境和道具
    - 与知识点相关的具体视觉元素
    - 颜色和构图建议
-5. 确保每一格的画面都紧密围绕知识点展开
-6. 如果有角色对话，必须根据画面中说话人物的位置指定bubble_position：
-   - 人物在左侧 → "top_left" 或 "bottom_left"
-   - 人物在右侧 → "top_right" 或 "bottom_right"
-   - 人物在中间 → "center"
+6. 确保每一格的画面都紧密围绕知识点展开，且角色外观保持完全一致
+7. 如果有角色对话，必须根据画面中说话人物的位置指定bubble_position：
+   - 人物在左侧 -> "top_left" 或 "bottom_left"
+   - 人物在右侧 -> "top_right" 或 "bottom_right"
+   - 人物在中间 -> "center"
    - 根据人物的上半身位置选择top或bottom
 
 请按以下JSON格式返回：
 {{
     "title": "漫画标题",
+    "characters": [
+        {{
+            "name": "角色名",
+            "appearance": "固定外观描述（发型、发色、服装、配饰等）"
+        }}
+    ],
     "panels": [
         {{
             "panel_number": 1,
@@ -166,20 +175,20 @@ async def generate_comic_script(
             "character_dialogue": "角色说的话（可选）",
             "narration": "旁白文字（可选）",
             "bubble_position": "top_left",
-            "visual_prompt": "极其详细的画面描述，包括角色、动作、背景、颜色、构图等，确保AI能准确生成与知识点相关的图像"
+            "visual_prompt": "极其详细的画面描述，必须在开头重复角色的固定外观特征，然后描述动作、背景、颜色、构图等，确保AI能准确生成与知识点相关的图像"
         }}
     ]
 }}
 
-注意：只返回JSON，不要其他内容。visual_prompt是最重要的字段，必须写得非常详细！"""
+注意：只返回JSON，不要其他内容。visual_prompt是最重要的字段，必须写得非常详细！每一格的visual_prompt都必须在开头重复角色的固定外观特征！"""
 
     headers = {
-        "Authorization": f"Bearer {DASHSCOPE_API_KEY}",
+        "Authorization": f"Bearer {OPENAI_API_KEY}",
         "Content-Type": "application/json"
     }
 
     payload = {
-        "model": "qwen-turbo",
+        "model": MODEL_NAME,
         "messages": [
             {"role": "system", "content": style_config["system_prompt"]},
             {"role": "user", "content": prompt}
@@ -189,7 +198,7 @@ async def generate_comic_script(
     }
 
     try:
-        response = requests.post(QWEN_API_URL, headers=headers, json=payload, timeout=60)
+        response = requests.post(f"{OPENAI_BASE_URL}/chat/completions", headers=headers, json=payload, timeout=60)
         response.raise_for_status()
         result = response.json()
 
@@ -201,11 +210,41 @@ async def generate_comic_script(
         elif "```" in content:
             content = content.split("```")[1].split("```")[0].strip()
 
-        script = json.loads(content)
-        return script
+        # 尝试解析JSON
+        try:
+            script = json.loads(content)
+            return script
+        except json.JSONDecodeError as json_err:
+            # JSON解析失败，打印详细信息
+            print(f"[ERROR] JSON parsing failed at line {json_err.lineno}, column {json_err.colno}")
+            print(f"[ERROR] Error message: {json_err.msg}")
+            print(f"[ERROR] Raw content (first 500 chars):")
+            print(content[:500])
 
+            # 尝试修复常见的JSON错误
+            # 1. 移除可能的BOM标记
+            content = content.replace('\ufeff', '')
+
+            # 2. 修复可能的尾随逗号
+            import re
+            content = re.sub(r',(\s*[}\]])', r'\1', content)
+
+            # 3. 再次尝试解析
+            try:
+                script = json.loads(content)
+                print("[OK] JSON repaired successfully")
+                return script
+            except:
+                # 如果还是失败，抛出详细错误
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"JSON parsing failed: {json_err.msg} at position {json_err.pos}. Please try again."
+                )
+
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"脚本生成失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Script generation failed: {str(e)}")
 
 
 async def generate_panel_image(
@@ -322,16 +361,16 @@ Technical Requirements:
         # 智谱AI返回格式
         if "data" in result and len(result["data"]) > 0:
             image_url = result["data"][0]["url"]
-            print(f"✓ 成功获取图片URL: {image_url}")
+            print(f"[OK] 成功获取图片URL: {image_url}")
             return image_url
         else:
-            print(f"✗ API返回格式异常: {result}")
+            print(f"[ERROR] API返回格式异常: {result}")
             placeholder_url = f"https://placehold.co/512x512/667eea/ffffff?text=API+Error"
             return placeholder_url
 
     except Exception as e:
         # 如果图像生成失败，返回占位图片URL
-        print(f"✗ 图像生成失败: {str(e)}")
+        print(f"[ERROR] 图像生成失败: {str(e)}")
         placeholder_url = f"https://placehold.co/512x512/ff6b6b/ffffff?text={str(e)[:20]}"
         return placeholder_url
 
@@ -570,13 +609,13 @@ async def generate_comic_background(
     try:
         comic = db.query(ComicGeneration).filter(ComicGeneration.id == comic_id).first()
         if not comic:
-            print(f"❌ 错误：找不到漫画 ID={comic_id}")
+            print(f"[ERROR] 错误：找不到漫画 ID={comic_id}")
             return
 
         # 更新状态为生成中
         comic.status = "generating"
         db.commit()
-        print(f"✓ 状态已更新为 generating")
+        print(f"[OK] 状态已更新为 generating")
 
         # 1. 生成分镜脚本
         print(f"\n[步骤1] 开始生成分镜脚本...")
@@ -589,26 +628,34 @@ async def generate_comic_background(
         comic.script_json = script
         comic.title = script.get("title", f"{request.knowledge_point}漫画")
         db.commit()
-        print(f"✓ 分镜脚本生成完成，标题：{comic.title}")
+        print(f"[OK] 分镜脚本生成完成，标题：{comic.title}")
         print(f"  共 {len(script.get('panels', []))} 格")
 
         # 2. 生成每格图片
         print(f"\n[步骤2] 开始生成图片...")
         image_urls = []
         for panel in script.get("panels", []):
-            print(f"\n  → 准备生成第 {panel['panel_number']} 格...")
-            print(f"     visual_prompt: {panel.get('visual_prompt', '')[:100]}...")
+            print(f"\n  -> 准备生成第 {panel['panel_number']} 格...")
+            # 安全打印visual_prompt，避免Unicode编码错误
+            try:
+                prompt_preview = panel.get('visual_prompt', '')[:100]
+                # 尝试编码为GBK，忽略无法编码的字符
+                safe_prompt = prompt_preview.encode('gbk', errors='ignore').decode('gbk')
+                print(f"     visual_prompt: {safe_prompt}...")
+            except:
+                print(f"     visual_prompt: [包含特殊字符，长度: {len(panel.get('visual_prompt', ''))}]")
+
             img_url = await generate_panel_image(
                 panel["visual_prompt"],
                 request.style,
                 panel["panel_number"]
             )
             image_urls.append(img_url)
-            print(f"     ✓ 图片URL: {img_url}")
+            print(f"     [OK] 图片URL: {img_url}")
 
         comic.image_urls = image_urls
         db.commit()
-        print(f"\n✓ 所有图片生成完成，共 {len(image_urls)} 张")
+        print(f"\n[OK] 所有图片生成完成，共 {len(image_urls)} 张")
 
         # 3. 合成完整漫画
         print(f"\n[步骤3] 开始合成漫画...")
@@ -617,18 +664,18 @@ async def generate_comic_background(
         output_path = f"{output_dir}/{output_filename}"
 
         composed_path = compose_comic_with_bubbles(image_urls, script, output_path)
-        print(f"✓ 漫画合成完成：{composed_path}")
+        print(f"[OK] 漫画合成完成：{composed_path}")
 
         # 4. 更新完成状态
         comic.status = "completed"
         comic.final_image_url = f"/static/comics/{output_filename}"
         db.commit()
         print(f"\n{'='*60}")
-        print(f"✓✓✓ 漫画生成完成！")
+        print(f"[SUCCESS] 漫画生成完成！")
         print(f"{'='*60}\n")
 
     except Exception as e:
-        print(f"\n❌❌❌ 生成失败：{str(e)}")
+        print(f"\n[ERROR] 生成失败：{str(e)}")
         import traceback
         traceback.print_exc()
         comic.status = "failed"

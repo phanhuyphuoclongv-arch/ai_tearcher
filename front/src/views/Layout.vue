@@ -76,6 +76,11 @@
             <span class="menu-text">苏格拉底</span>
           </router-link>
 
+          <router-link to="/parallel-tutor" class="menu-item">
+            <el-icon class="menu-icon"><Cpu /></el-icon>
+            <span class="menu-text">并行教学</span>
+          </router-link>
+
           <router-link to="/knowledge-graph" class="menu-item">
             <el-icon class="menu-icon"><Share /></el-icon>
             <span class="menu-text">知识图谱</span>
@@ -88,7 +93,7 @@
 
           <router-link to="/learning-progress" class="menu-item">
             <el-icon class="menu-icon"><TrendCharts /></el-icon>
-            <span class="menu-text">学习进度</span>
+            <span class="menu-text">我的学习</span>
           </router-link>
 
           <router-link to="/wrong-questions" class="menu-item">
@@ -108,7 +113,7 @@
 
           <router-link to="/dashboard" class="menu-item">
             <el-icon class="menu-icon"><DataAnalysis /></el-icon>
-            <span class="menu-text">数据统计</span>
+            <span class="menu-text">学习分析</span>
           </router-link>
 
           <router-link to="/knowledge" class="menu-item" v-if="isTeacherOrAdmin">
@@ -165,7 +170,8 @@ import {
   Edit,
   DataAnalysis,
   Monitor,
-  SetUp
+  SetUp,
+  Cpu
 } from '@element-plus/icons-vue'
 
 const route = useRoute()

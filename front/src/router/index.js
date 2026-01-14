@@ -38,6 +38,12 @@ const router = createRouter({
           meta: { title: '课程详情' }
         },
         {
+          path: 'course/:courseId/chapter/:chapterId',
+          name: 'ChapterLearning',
+          component: () => import('../views/ChapterLearning.vue'),
+          meta: { title: '章节学习' }
+        },
+        {
           path: 'practice',
           name: 'Practice',
           component: () => import('../views/Practice.vue'),
@@ -119,7 +125,7 @@ const router = createRouter({
           path: 'learning-progress',
           name: 'LearningProgress',
           component: () => import('../views/LearningProgress.vue'),
-          meta: { title: '学习进度' }
+          meta: { title: '我的学习', icon: 'Reading' }
         },
         {
           path: 'wrong-questions',
@@ -143,13 +149,19 @@ const router = createRouter({
           path: 'dashboard',
           name: 'Dashboard',
           component: () => import('../views/Dashboard.vue'),
-          meta: { title: '数据统计' }
+          meta: { title: '学习分析', icon: 'DataAnalysis' }
         },
         {
           path: 'admin-console',
           name: 'AdminConsole',
           component: () => import('../views/AdminConsole.vue'),
           meta: { title: '管理员控制台', roles: ['admin'] }
+        },
+        {
+          path: 'parallel-tutor',
+          name: 'ParallelTutor',
+          component: () => import('../views/ParallelTutor.vue'),
+          meta: { title: '多Agent并行教学' }
         }
       ]
     }

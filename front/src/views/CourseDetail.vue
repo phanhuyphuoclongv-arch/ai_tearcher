@@ -57,9 +57,15 @@
       <!-- 章节列表 -->
       <el-card class="chapters-card" shadow="never">
         <template #header>
-          <h2 class="section-title">📚 课程章节</h2>
+          <div class="section-header">
+            <h2 class="section-title">📚 课程章节</h2>
+            <el-button v-if="isEnrolled && chapters.length > 0" type="primary" @click="startLearning">
+              <el-icon><VideoPlay /></el-icon>
+              开始学习
+            </el-button>
+          </div>
         </template>
-        
+
         <el-collapse v-model="activeChapter" accordion>
           <el-collapse-item
             v-for="chapter in chapters"
@@ -71,19 +77,41 @@
                 <el-icon><Document /></el-icon>
                 <span>{{ chapter.title }}</span>
                 <el-tag v-if="chapter.is_free" size="small" type="success" class="free-tag">免费</el-tag>
+                <el-tag v-if="chapterProgress[chapter.id]?.is_completed" size="small" type="info" class="completed-tag">已完成</el-tag>
               </div>
             </template>
-            
+
             <div class="chapter-content">
               <p v-if="chapter.content" class="content-text">{{ chapter.content }}</p>
-              <div v-if="chapter.video_url" class="video-section">
-                <el-icon><VideoPlay /></el-icon>
-                <span>视频时长: {{ formatDuration(chapter.duration) }}</span>
+              <div class="chapter-actions">
+                <div v-if="chapter.video_url" class="video-section">
+                  <el-icon><VideoPlay /></el-icon>
+                  <span>视频时长: {{ formatDuration(chapter.duration) }}</span>
+                </div>
+                <el-button
+                  v-if="isEnrolled"
+                  type="primary"
+                  size="small"
+                  @click.stop="goToChapter(chapter.id)"
+                >
+                  <el-icon><CaretRight /></el-icon>
+                  {{ chapterProgress[chapter.id]?.is_completed ? '复习章节' : '开始学习' }}
+                </el-button>
+                <el-button
+                  v-else-if="chapter.is_free"
+                  type="success"
+                  size="small"
+                  @click.stop="goToChapter(chapter.id)"
+                >
+                  <el-icon><CaretRight /></el-icon>
+                  免费试学
+                </el-button>
+                <el-tag v-else type="warning" size="small">加入课程后学习</el-tag>
               </div>
             </div>
           </el-collapse-item>
         </el-collapse>
-        
+
         <el-empty v-if="chapters.length === 0" description="暂无章节" />
       </el-card>
     </div>
@@ -137,13 +165,14 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { getCourseDetail, getChapters, enrollCourse, unenrollCourse, checkEnrollment, createNote } from '../api'
+import { useRoute, useRouter } from 'vue-router'
+import { getCourseDetail, getChapters, enrollCourse, unenrollCourse, checkEnrollment, createNote, getCourseProgress } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { View, User, Plus, Minus, Document, VideoPlay, Edit } from '@element-plus/icons-vue'
+import { View, User, Plus, Minus, Document, VideoPlay, Edit, CaretRight } from '@element-plus/icons-vue'
 import { useUserStore } from '../stores/user'
 
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 const loading = ref(true)
 const course = ref(null)
@@ -151,6 +180,7 @@ const chapters = ref([])
 const activeChapter = ref(null)
 const enrolling = ref(false)
 const isEnrolled = ref(false)
+const chapterProgress = ref({})
 
 // Note dialog state
 const noteDialogVisible = ref(false)
@@ -165,7 +195,8 @@ const noteForm = ref({
 onMounted(async () => {
   await loadCourseDetail()
   await loadChapters()
-  checkEnrollStatus()
+  await checkEnrollStatus()
+  await loadChapterProgress()
 })
 
 const loadCourseDetail = async () => {
@@ -323,6 +354,35 @@ const saveNote = async () => {
     savingNote.value = false
   }
 }
+
+// 加载章节学习进度
+const loadChapterProgress = async () => {
+  try {
+    const progressData = await getCourseProgress(route.params.id)
+    if (Array.isArray(progressData)) {
+      progressData.forEach(p => {
+        chapterProgress.value[p.chapter_id] = p
+      })
+    }
+  } catch (error) {
+    console.error('加载章节进度失败:', error)
+  }
+}
+
+// 跳转到章节学习页面
+const goToChapter = (chapterId) => {
+  router.push(`/course/${route.params.id}/chapter/${chapterId}`)
+}
+
+// 开始学习（从第一章开始）
+const startLearning = () => {
+  if (chapters.value.length > 0) {
+    // 找到第一个未完成的章节，如果都完成了就从第一章开始
+    const uncompletedChapter = chapters.value.find(c => !chapterProgress.value[c.id]?.is_completed)
+    const targetChapter = uncompletedChapter || chapters.value[0]
+    goToChapter(targetChapter.id)
+  }
+}
 </script>
 
 <style scoped>
@@ -432,6 +492,25 @@ const saveNote = async () => {
   border-radius: 6px;
   color: #409eff;
   font-size: 14px;
+}
+
+/* 章节操作区域 */
+.chapter-actions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-top: 15px;
+  flex-wrap: wrap;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.completed-tag {
+  margin-left: 8px;
 }
 
 /* 响应式 */
