@@ -13,7 +13,7 @@ from models.comic import ComicStyle
 class ComicGenerateRequest(BaseModel):
     """漫画生成请求"""
     knowledge_point: str = Field(..., description="知识点", min_length=1, max_length=500)
-    style: ComicStyle = Field(default=ComicStyle.doraemon, description="漫画风格")
+    style: ComicStyle = Field(default=ComicStyle.cute, description="漫画风格")
     panel_count: int = Field(default=4, ge=1, le=8, description="漫画格数")
     target_audience: str = Field(default="小学生", description="目标受众")
 
@@ -44,6 +44,7 @@ class ComicStyleInfo(BaseModel):
     style: str
     name: str
     description: str
+    characters: Optional[str] = None  # 经典人物描述
     example_image: Optional[str] = None
 
 

@@ -20,7 +20,7 @@
                 v-model="comicForm.knowledge_point"
                 type="textarea"
                 :rows="3"
-                placeholder="例如：光合作用、牛顿第一定律、水的循环..."
+                placeholder="例如：光合作用、牛顿第一定律、水的蒸发..."
                 maxlength="500"
                 show-word-limit
               />
@@ -81,6 +81,16 @@
           >
             <p>{{ selectedStyle.description }}</p>
           </el-alert>
+
+          <!-- 经典人物展示 -->
+          <el-card v-if="selectedStyle && selectedStyle.characters" class="characters-card" shadow="never">
+            <template #header>
+              <span class="card-title">👥 经典人物</span>
+            </template>
+            <div class="characters-content">
+              <p class="characters-text">{{ selectedStyle.characters }}</p>
+            </div>
+          </el-card>
         </el-card>
 
         <!-- 生成历史 -->
@@ -269,7 +279,7 @@ import {
 // 表单数据
 const comicForm = ref({
   knowledge_point: '',
-  style: 'doraemon',
+  style: 'cute',
   panel_count: 4,
   target_audience: '小学生'
 })
@@ -465,7 +475,7 @@ const downloadComic = () => {
 const resetForm = () => {
   comicForm.value = {
     knowledge_point: '',
-    style: 'doraemon',
+    style: 'cute',
     panel_count: 4,
     target_audience: '小学生'
   }
@@ -559,6 +569,30 @@ const getImageUrl = (url) => {
   margin: 5px 0 0 0;
   font-size: 13px;
   color: #606266;
+}
+
+/* 经典人物卡片 */
+.characters-card {
+  margin-top: 20px;
+  border: 1px solid #e4e7ed;
+}
+
+.characters-card :deep(.el-card__header) {
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+  border-bottom: 1px solid #e4e7ed;
+}
+
+.characters-content {
+  padding: 8px 0;
+}
+
+.characters-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.8;
+  color: #606266;
+  font-style: italic;
 }
 
 /* 历史记录 */
