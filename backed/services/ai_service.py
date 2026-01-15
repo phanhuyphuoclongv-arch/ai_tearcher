@@ -123,7 +123,7 @@ class AIService:
                         "model": self.model_name,
                         "messages": messages,
                         "temperature": 0.7,
-                        "max_tokens": 1000
+                        "max_tokens": 20000  # 增加到20000以支持生成内容块等长输出
                     }
                 )
 
@@ -204,7 +204,7 @@ class AIService:
                     "model": self.model_name,
                     "messages": messages,
                     "temperature": 0.7,
-                    "max_tokens": 8000  # 增加到8000以支持知识图谱等长输出
+                    "max_tokens": 20000  # 增加到20000以支持知识图谱等长输出
                 }
             )
             
@@ -314,7 +314,7 @@ class AIService:
                     json={
                         "model": vision_model,
                         "messages": messages,
-                        "max_tokens": 4096,
+                        "max_tokens": 20000,
                         "temperature": 0.7
                     }
                 )

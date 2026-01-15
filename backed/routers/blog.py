@@ -555,22 +555,40 @@ async def generate_outline(
 
         outline = None
 
+        print(f"[生成大纲] AI响应长度: {len(response)}")
+        print(f"[生成大纲] AI响应前300字符: {response[:300]}")
+
         # 方法1: 尝试提取```json```代码块中的内容
         json_block_match = re.search(r'```(?:json)?\s*([\s\S]*?)```', response)
         if json_block_match:
             try:
-                outline = json.loads(json_block_match.group(1).strip())
-            except json.JSONDecodeError:
-                pass
+                json_str = json_block_match.group(1).strip()
+                outline = json.loads(json_str)
+                print(f"[生成大纲] 方法1成功，提取到 {len(outline)} 个章节")
+            except json.JSONDecodeError as e:
+                print(f"[生成大纲] 方法1失败: {e}")
 
-        # 方法2: 尝试提取第一个完整的JSON数组
+        # 方法2: 使用正确的括号匹配（处理字符串内的括号）
         if outline is None:
-            # 找到第一个 [ 和对应的 ]
             start_idx = response.find('[')
             if start_idx != -1:
                 bracket_count = 0
-                end_idx = start_idx
+                in_string = False
+                escape_next = False
+                end_idx = -1
+
                 for i, char in enumerate(response[start_idx:], start_idx):
+                    if escape_next:
+                        escape_next = False
+                        continue
+                    if char == '\\':
+                        escape_next = True
+                        continue
+                    if char == '"' and not escape_next:
+                        in_string = not in_string
+                        continue
+                    if in_string:
+                        continue
                     if char == '[':
                         bracket_count += 1
                     elif char == ']':
@@ -583,11 +601,13 @@ async def generate_outline(
                     try:
                         json_str = response[start_idx:end_idx]
                         outline = json.loads(json_str)
-                    except json.JSONDecodeError:
-                        pass
+                        print(f"[生成大纲] 方法2成功，提取到 {len(outline)} 个章节")
+                    except json.JSONDecodeError as e:
+                        print(f"[生成大纲] 方法2失败: {e}")
 
         # 方法3: 如果解析失败，返回默认大纲（更详细的版本）
         if outline is None:
+            print("[生成大纲] 使用兜底方案")
             outline = [
                 {"title": "1. 引言", "children": [
                     {"title": "1.1 研究背景与动机"},
@@ -711,16 +731,124 @@ async def ai_action(
 
 {content[:2000]}
 
-返回JSON格式的大纲数组。"""
+请严格按照以下JSON格式返回，不要包含任何其他文字：
+[
+  {{"title": "章节1"}},
+  {{"title": "章节2"}},
+  {{"title": "章节3"}}
+]"""
             response, _ = ai_service.chat(prompt)
 
             import json
             import re
-            json_match = re.search(r'\[[\s\S]*\]', response)
-            if json_match:
-                outline = json.loads(json_match.group())
-            else:
-                outline = [{"title": "章节1"}, {"title": "章节2"}, {"title": "章节3"}]
+
+            # 尝试多种方式提取JSON
+            outline = None
+
+            print(f"[大纲生成] AI原始响应长度: {len(response)}")
+            print(f"[大纲生成] AI响应前500字符: {response[:500]}")
+
+            # 方法1: 提取```json```代码块
+            json_block_match = re.search(r'```(?:json)?\s*([\s\S]*?)```', response)
+            if json_block_match:
+                try:
+                    json_str = json_block_match.group(1).strip()
+                    # 如果是数组，直接解析
+                    if json_str.startswith('['):
+                        outline = json.loads(json_str)
+                    # 如果是对象，尝试提取outline字段
+                    elif json_str.startswith('{'):
+                        data = json.loads(json_str)
+                        outline = data.get('outline', data.get('sections', [data]))
+                    print(f"[大纲生成] 方法1成功，提取到 {len(outline)} 个章节")
+                except json.JSONDecodeError as e:
+                    print(f"[大纲生成] 方法1失败: {e}")
+
+            # 方法2: 提取第一个完整的JSON数组（使用括号匹配，处理嵌套）
+            if outline is None:
+                start_idx = response.find('[')
+                if start_idx != -1:
+                    bracket_count = 0
+                    in_string = False
+                    escape_next = False
+                    end_idx = -1
+
+                    for i, char in enumerate(response[start_idx:], start_idx):
+                        if escape_next:
+                            escape_next = False
+                            continue
+                        if char == '\\':
+                            escape_next = True
+                            continue
+                        if char == '"' and not escape_next:
+                            in_string = not in_string
+                            continue
+                        if in_string:
+                            continue
+                        if char == '[':
+                            bracket_count += 1
+                        elif char == ']':
+                            bracket_count -= 1
+                            if bracket_count == 0:
+                                end_idx = i + 1
+                                break
+
+                    if end_idx > start_idx:
+                        try:
+                            json_str = response[start_idx:end_idx]
+                            outline = json.loads(json_str)
+                            print(f"[大纲生成] 方法2成功，提取到 {len(outline)} 个章节")
+                        except json.JSONDecodeError as e:
+                            print(f"[大纲生成] 方法2失败: {e}")
+
+            # 方法3: 尝试提取JSON对象
+            if outline is None:
+                start_idx = response.find('{')
+                if start_idx != -1:
+                    brace_count = 0
+                    in_string = False
+                    escape_next = False
+                    end_idx = -1
+
+                    for i, char in enumerate(response[start_idx:], start_idx):
+                        if escape_next:
+                            escape_next = False
+                            continue
+                        if char == '\\':
+                            escape_next = True
+                            continue
+                        if char == '"' and not escape_next:
+                            in_string = not in_string
+                            continue
+                        if in_string:
+                            continue
+                        if char == '{':
+                            brace_count += 1
+                        elif char == '}':
+                            brace_count -= 1
+                            if brace_count == 0:
+                                end_idx = i + 1
+                                break
+
+                    if end_idx > start_idx:
+                        try:
+                            json_str = response[start_idx:end_idx]
+                            data = json.loads(json_str)
+                            outline = data.get('outline', data.get('sections', []))
+                            if outline:
+                                print(f"[大纲生成] 方法3成功，提取到 {len(outline)} 个章节")
+                        except json.JSONDecodeError as e:
+                            print(f"[大纲生成] 方法3失败: {e}")
+
+            # 方法4: 兜底方案
+            if outline is None or len(outline) == 0:
+                print("[大纲生成] 使用兜底方案")
+                outline = [
+                    {"title": "引言"},
+                    {"title": "核心内容"},
+                    {"title": "实践应用"},
+                    {"title": "总结"}
+                ]
 
             return {"outline": outline}
 
@@ -938,8 +1066,8 @@ async def ai_chat_with_blocks(
             # 生成结构化内容块的系统提示
             system_prompt = """你是一位专业的博客写作助手。用户会给你一个写作任务，你需要生成结构化的文章内容。
 
-请严格按照以下JSON格式返回内容块数组：
-```json
+【重要】你必须严格按照以下JSON格式返回，不要添加任何解释性文字，只返回纯JSON：
+
 {
   "blocks": [
     {"type": "heading", "level": 2, "content": "标题内容"},
@@ -951,7 +1079,6 @@ async def ai_chat_with_blocks(
     {"type": "list", "content": "列表项1\\n列表项2\\n列表项3"}
   ]
 }
-```
 
 支持的块类型：
 - heading: 标题，需要level字段(2-4)
@@ -960,12 +1087,12 @@ async def ai_chat_with_blocks(
 - quote: 引用
 - list: 列表，每行一个列表项
 
-要求：
-1. 必须返回有效的JSON格式
-2. 内容要专业、详细、有深度
-3. 结构清晰，层次分明
-4. 适当使用代码示例和引用
-5. 只返回JSON，不要其他内容"""
+【关键要求】：
+1. 只返回JSON对象，不要用```json```包裹
+2. 不要在JSON前后添加任何说明文字
+3. 确保JSON格式完全正确，可以直接解析
+4. 内容要专业、详细、有深度
+5. 结构清晰，层次分明"""
 
             # 构建提示
             prompt = f"请根据以下要求生成文章内容块：\n\n{message}"
@@ -981,26 +1108,76 @@ async def ai_chat_with_blocks(
 
             response, _ = ai_service.chat(prompt, system_prompt=system_prompt)
 
-            # 解析JSON响应
+            # 解析JSON响应 - 增强版
+            print(f"[AI生成内容块] 原始响应长度: {len(response)}")
+            print(f"[AI生成内容块] 响应前500字符: {response[:500]}")
+
             try:
-                # 尝试提取JSON
+                # 多种方式尝试提取JSON
+                json_str = None
+                blocks_data = None
+
+                # 方法1: 尝试提取```json```代码块
                 json_match = re.search(r'```json\s*([\s\S]*?)\s*```', response)
                 if json_match:
-                    json_str = json_match.group(1)
-                else:
-                    # 尝试直接解析
-                    json_str = response.strip()
-                    if json_str.startswith('{'):
-                        pass
-                    else:
-                        # 查找第一个{到最后一个}
-                        start = json_str.find('{')
-                        end = json_str.rfind('}')
-                        if start != -1 and end != -1:
-                            json_str = json_str[start:end+1]
+                    json_str = json_match.group(1).strip()
+                    print(f"[AI生成内容块] 方法1: 从```json```代码块提取")
 
-                blocks_data = json.loads(json_str)
-                blocks = blocks_data.get('blocks', [])
+                # 方法2: 尝试提取```代码块（不带json标记）
+                if not json_str:
+                    json_match = re.search(r'```\s*([\s\S]*?)\s*```', response)
+                    if json_match:
+                        potential_json = json_match.group(1).strip()
+                        if potential_json.startswith('{'):
+                            json_str = potential_json
+                            print(f"[AI生成内容块] 方法2: 从```代码块提取")
+
+                # 方法3: 查找第一个{到最后一个}（处理嵌套）
+                if not json_str:
+                    start_idx = response.find('{')
+                    if start_idx != -1:
+                        brace_count = 0
+                        in_string = False
+                        escape_next = False
+                        end_idx = -1
+
+                        for i, char in enumerate(response[start_idx:], start_idx):
+                            if escape_next:
+                                escape_next = False
+                                continue
+                            if char == '\\':
+                                escape_next = True
+                                continue
+                            if char == '"' and not escape_next:
+                                in_string = not in_string
+                                continue
+                            if in_string:
+                                continue
+                            if char == '{':
+                                brace_count += 1
+                            elif char == '}':
+                                brace_count -= 1
+                                if brace_count == 0:
+                                    end_idx = i + 1
+                                    break
+
+                        if end_idx > start_idx:
+                            json_str = response[start_idx:end_idx]
+                            print(f"[AI生成内容块] 方法3: 括号匹配提取")
+
+                # 方法4: 直接尝试解析整个响应
+                if not json_str:
+                    json_str = response.strip()
+                    print(f"[AI生成内容块] 方法4: 直接解析整个响应")
+
+                # 尝试解析JSON
+                if json_str:
+                    print(f"[AI生成内容块] 尝试解析JSON，长度: {len(json_str)}")
+                    blocks_data = json.loads(json_str)
+                    print(f"[AI生成内容块] JSON解析成功")
+
+                blocks = blocks_data.get('blocks', []) if blocks_data else []
+                print(f"[AI生成内容块] 提取到 {len(blocks)} 个内容块")
 
                 # 验证和清理blocks
                 valid_blocks = []
