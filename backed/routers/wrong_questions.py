@@ -1,11 +1,12 @@
 """
 错题本路由
-提供错题收集、管理和复习功能
+提供错题收集、管理、复习功能 + AI增强功能（相似题目、复习计划、薄弱分析、苏格拉底引导）
 """
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from datetime import datetime
+from pydantic import BaseModel
 
 from database import get_db
 from models import User, WrongQuestionBook, QuestionBank, PracticeRecord
@@ -14,6 +15,8 @@ from schemas.wrong_question import (
     WrongQuestionBookResponse, WrongQuestionStatsResponse
 )
 from utils.auth import get_current_user
+from services.wrong_question_ai_service import get_wrong_question_ai_service
+from services.socratic_tutor import get_socratic_tutor
 
 router = APIRouter(prefix="/wrong-questions", tags=["错题本"])
 
@@ -233,3 +236,186 @@ async def practice_wrong_question(
         "explanation": question.explanation,
         "is_mastered": wrong.is_mastered
     }
+
+
+# ==================== AI增强功能 ====================
+
+class GenerateSimilarRequest(BaseModel):
+    count: int = 3
+    difficulty: str = "same"  # same/easier/harder
+    variation: str = "medium"  # low/medium/high
+
+class ReviewPlanRequest(BaseModel):
+    plan_type: str = "ebbinghaus"  # ebbinghaus/custom/intensive
+    days: int = 7
+    daily_time: int = 30  # 分钟
+
+class WeaknessAnalysisRequest(BaseModel):
+    course_id: Optional[int] = None
+    time_range: int = 30  # 天
+
+class SocraticTutorRequest(BaseModel):
+    mode: str = "guided"  # guided/exploration/hint
+
+class SocraticContinueRequest(BaseModel):
+    session_id: str
+    user_answer: str
+
+
+@router.post("/{wrong_id}/generate-similar", summary="AI生成相似题目")
+async def generate_similar_questions(
+    wrong_id: int,
+    request: GenerateSimilarRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """根据错题生成相似练习题"""
+    # 获取错题记录
+    wrong = db.query(WrongQuestionBook).filter(
+        WrongQuestionBook.id == wrong_id,
+        WrongQuestionBook.user_id == current_user.id
+    ).first()
+
+    if not wrong:
+        raise HTTPException(status_code=404, detail="错题记录不存在")
+
+    # 获取原题信息
+    question = db.query(QuestionBank).filter(QuestionBank.id == wrong.question_id).first()
+    if not question:
+        raise HTTPException(status_code=404, detail="题目不存在")
+
+    ai_service = get_wrong_question_ai_service(db)
+    result = await ai_service.generate_similar_questions(
+        question_text=question.question,
+        question_type=question.question_type,
+        answer=question.answer,
+        explanation=question.explanation or "",
+        count=request.count,
+        difficulty=request.difficulty,
+        variation=request.variation
+    )
+
+    # 保存相似题目ID到错题记录
+    result["original_question_id"] = question.id
+    wrong.similar_questions = result.get("similar_questions", [])
+    db.commit()
+
+    return result
+
+
+@router.post("/review-plan", summary="AI生成复习计划")
+async def generate_review_plan(
+    request: ReviewPlanRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """根据艾宾浩斯遗忘曲线生成复习计划"""
+    ai_service = get_wrong_question_ai_service(db)
+    result = await ai_service.generate_review_plan(
+        user_id=current_user.id,
+        plan_type=request.plan_type,
+        days=request.days,
+        daily_time=request.daily_time
+    )
+
+    return result
+
+
+@router.get("/weakness-analysis", summary="AI薄弱知识点分析")
+async def analyze_weakness(
+    course_id: Optional[int] = None,
+    time_range: int = 30,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """分析用户的薄弱知识点"""
+    ai_service = get_wrong_question_ai_service(db)
+    result = await ai_service.analyze_weakness(
+        user_id=current_user.id,
+        course_id=course_id,
+        time_range=time_range
+    )
+
+    return result
+
+
+@router.post("/{wrong_id}/socratic-tutor", summary="AI苏格拉底式引导")
+async def start_socratic_tutor(
+    wrong_id: int,
+    request: SocraticTutorRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """开始苏格拉底式引导学习"""
+    # 获取错题记录
+    wrong = db.query(WrongQuestionBook).filter(
+        WrongQuestionBook.id == wrong_id,
+        WrongQuestionBook.user_id == current_user.id
+    ).first()
+
+    if not wrong:
+        raise HTTPException(status_code=404, detail="错题记录不存在")
+
+    # 获取原题信息
+    question = db.query(QuestionBank).filter(QuestionBank.id == wrong.question_id).first()
+    if not question:
+        raise HTTPException(status_code=404, detail="题目不存在")
+
+    # 使用苏格拉底教学引擎
+    tutor = get_socratic_tutor(db)
+    response, session_id = await tutor.start_session(
+        student_question=f"请帮我理解这道题：{question.question}",
+        user_id=current_user.id,
+        course_id=getattr(question, 'course_id', None),
+        max_questions=5
+    )
+
+    # 保存会话ID到错题记录
+    wrong.socratic_session_id = session_id
+    db.commit()
+
+    return {
+        "session_id": session_id,
+        "conversation": [
+            {
+                "role": "tutor",
+                "content": response.response,
+                "type": response.response_type,
+                "hint_level": 0
+            }
+        ],
+        "current_focus": "题目理解",
+        "progress": 0.2
+    }
+
+
+@router.post("/socratic-continue", summary="继续苏格拉底对话")
+async def continue_socratic_tutor(
+    request: SocraticContinueRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """继续苏格拉底式引导对话"""
+    tutor = get_socratic_tutor(db)
+
+    try:
+        response = await tutor.process_response(
+            session_id=request.session_id,
+            student_response=request.user_answer
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+    # 计算进度
+    session = tutor.get_session(request.session_id)
+    progress = session.current_step / session.max_questions if session else 0.5
+
+    return {
+        "next_question": response.follow_up_question,
+        "feedback": response.response,
+        "hint_available": response.hint is not None,
+        "progress": progress,
+        "understanding_level": response.understanding_level.value,
+        "should_continue": response.should_continue
+    }
+

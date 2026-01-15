@@ -59,6 +59,11 @@ class WrongQuestionBook(Base):
     wrong_count = Column(Integer, default=1, comment="错误次数")
     last_practice_time = Column(DateTime, comment="最后练习时间")
     note = Column(Text, comment="笔记")
+    # AI增强字段
+    weakness_analysis = Column(JSON, comment="薄弱点分析")
+    socratic_session_id = Column(String(50), comment="苏格拉底引导会话ID")
+    review_plan_id = Column(String(50), comment="复习计划ID")
+    similar_questions = Column(JSON, comment="相似题目ID列表")
     create_time = Column(DateTime, nullable=False, server_default=func.now())
     update_time = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 
@@ -77,6 +82,11 @@ class StudyNote(Base):
     is_public = Column(SmallInteger, default=0, index=True)
     is_ai_generated = Column(SmallInteger, default=0)
     tags = Column(String(500))
+    # AI增强字段
+    summary = Column(Text, comment="AI摘要")
+    ai_tags = Column(JSON, comment="AI生成的标签")
+    mindmap_id = Column(Integer, comment="关联思维导图ID")
+    optimized_content = Column(Text, comment="优化后内容")
     create_time = Column(DateTime, nullable=False, server_default=func.now())
     update_time = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 

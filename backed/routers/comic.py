@@ -104,6 +104,62 @@ COMIC_STYLES = {
         "system_prompt": "你是一位专业的漫画编剧，擅长用未来科技风格创作教育漫画。风格特点：科幻科技感、太空探索、前沿知识、未来世界。",
         "style_prompt": "Science fiction style, futuristic technology, space exploration, advanced tech visualization, clean modern lines, holographic interfaces, futuristic educational art",
         "negative_prompt": "steampunk, vintage, rustic, traditional, hand-drawn"
+    },
+    ComicStyle.doraemon: {
+        "name": "哆啦A梦风格",
+        "description": "经典日漫风格，圆润可爱，温馨有趣",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用哆啦A梦风格创作教育漫画。风格特点：经典日漫、圆润可爱、温馨有趣、充满想象力。",
+        "style_prompt": "Classic Japanese manga style like Doraemon, round cute characters, warm and friendly, imaginative gadgets, simple clean lines, bright cheerful colors, wholesome educational manga",
+        "negative_prompt": "realistic, dark, scary, complex shading, western style"
+    },
+    ComicStyle.onepiece: {
+        "name": "海贼王风格",
+        "description": "热血冒险风格，夸张表情，动感十足",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用海贼王风格创作教育漫画。风格特点：热血冒险、夸张表情、动感十足、充满激情。",
+        "style_prompt": "One Piece anime style, dynamic action poses, exaggerated expressions, bold outlines, vibrant colors, adventure spirit, dramatic angles, shonen manga style, energetic characters",
+        "negative_prompt": "realistic, static, dull colors, western comic style"
+    },
+    ComicStyle.ghibli: {
+        "name": "吉卜力风格",
+        "description": "宫崎骏风格，温暖治愈，细腻唯美",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用吉卜力风格创作教育漫画。风格特点：温暖治愈、细腻唯美、自然和谐、充满想象力。",
+        "style_prompt": "Studio Ghibli style, Hayao Miyazaki aesthetic, soft watercolor look, warm and healing atmosphere, detailed backgrounds, nature elements, gentle characters, dreamy and whimsical, hand-painted feel",
+        "negative_prompt": "dark, scary, harsh colors, digital look, realistic"
+    },
+    ComicStyle.naruto: {
+        "name": "火影忍者风格",
+        "description": "忍者热血风格，动作流畅，气势磅礴",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用火影忍者风格创作教育漫画。风格特点：忍者热血、动作流畅、气势磅礴、友情羁绊。",
+        "style_prompt": "Naruto anime style, ninja theme, dynamic action scenes, speed lines, dramatic lighting, shonen manga aesthetic, determined expressions, energetic poses, Japanese ninja village setting",
+        "negative_prompt": "cute, chibi, western style, realistic"
+    },
+    ComicStyle.dragonball: {
+        "name": "龙珠风格",
+        "description": "经典格斗风格，肌肉线条，能量爆发",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用龙珠风格创作教育漫画。风格特点：经典格斗、肌肉线条、能量爆发、热血沸腾。",
+        "style_prompt": "Dragon Ball anime style, Akira Toriyama art style, muscular characters, energy auras, action poses, bold lines, vibrant colors, martial arts theme, powerful expressions",
+        "negative_prompt": "realistic, soft, cute, western style"
+    },
+    ComicStyle.shinkai: {
+        "name": "新海诚风格",
+        "description": "唯美光影，细腻情感，青春浪漫",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用新海诚风格创作教育漫画。风格特点：唯美光影、细腻情感、青春浪漫、画面精致。",
+        "style_prompt": "Makoto Shinkai style, Your Name aesthetic, beautiful sky and clouds, lens flare, detailed backgrounds, romantic atmosphere, soft lighting, photorealistic backgrounds with anime characters, emotional scenes",
+        "negative_prompt": "dark, gritty, simple backgrounds, western style"
+    },
+    ComicStyle.detective: {
+        "name": "柯南侦探风格",
+        "description": "推理悬疑风格，精致画风，智慧冷静",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用柯南侦探风格创作教育漫画。风格特点：推理悬疑、精致画风、智慧冷静、逻辑严谨。",
+        "style_prompt": "Detective Conan anime style, mystery theme, clean precise lines, modern Japanese setting, intelligent expressions, dramatic reveals, suspenseful atmosphere, detailed environments",
+        "negative_prompt": "fantasy, magical, cute chibi, western style"
+    },
+    ComicStyle.crayon: {
+        "name": "蜡笔小新风格",
+        "description": "搞笑日常风格，简单线条，幽默诙谐",
+        "system_prompt": "你是一位专业的漫画编剧，擅长用蜡笔小新风格创作教育漫画。风格特点：搞笑日常、简单线条、幽默诙谐、轻松有趣。",
+        "style_prompt": "Crayon Shin-chan style, simple cartoon lines, comedic expressions, everyday life scenes, bright flat colors, humorous poses, family-friendly comedy, exaggerated reactions",
+        "negative_prompt": "realistic, detailed, serious, dark"
     }
 }
 
@@ -115,7 +171,12 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "")
 MODEL_NAME = os.getenv("MODEL_NAME", "claude-sonnet-4-5-20250929")
 
-# 智谱AI配置（用于图片生成）
+# 豆包 Seedream 4.0 配置（用于图片生成）
+DOUBAO_API_KEY = os.getenv("DOUBAO_API_KEY", "")
+DOUBAO_ENDPOINT_ID = os.getenv("DOUBAO_ENDPOINT_ID", "")
+DOUBAO_IMAGE_API_URL = "https://ark.cn-beijing.volces.com/api/v3/images/generations"
+
+# 智谱AI配置（备用）
 ZHIPU_API_KEY = os.getenv("ZHIPU_API_KEY", "")
 ZHIPU_IMAGE_API_URL = "https://open.bigmodel.cn/api/paas/v4/images/generations"
 
@@ -141,27 +202,35 @@ async def generate_comic_script(
 目标受众：{target_audience}
 风格：{style_config['name']}
 
-要求：
-1. 首先定义1-2个主要角色，包括固定的外观特征（发型、发色、服装颜色、配饰等），这些特征在所有分镜中必须保持完全一致
-2. 每格漫画包含：场景描述、角色对话（可选）、旁白（可选）
-3. 将知识点融入有趣的故事情节，确保知识点被准确呈现
-4. 语言简洁生动，适合{target_audience}理解
-5. visual_prompt必须非常详细地描述画面内容，包括：
-   - 在开头明确重复角色的固定外观特征（例如："小明：短黑发、蓝色T恤、黑框眼镜"），确保每一格的角色外观完全一致
-   - 主要角色的动作和表情
-   - 背景环境和道具
-   - 与知识点相关的具体视觉元素
-   - 颜色和构图建议
-6. 确保每一格的画面都紧密围绕知识点展开，且角色外观保持完全一致
-7. 如果有角色对话，必须根据画面中说话人物的位置指定bubble_position：
+【重要创作原则】
+1. 故事必须有清晰的起承转合，每一格之间要有逻辑连贯性
+2. 第1格：引入场景和问题/好奇心
+3. 中间格：逐步展开知识点的讲解，循序渐进
+4. 最后1格：总结或应用知识点，给出结论
+
+【角色设定要求】
+1. 定义1-2个主要角色，包括固定的外观特征（发型、发色、服装颜色、配饰等）
+2. 这些特征在所有分镜中必须保持完全一致
+3. 角色性格要鲜明，对话要符合角色特点
+
+【对话要求 - 非常重要】
+1. 每句对话必须简短，不超过15个字
+2. 如果内容较多，分成多格来讲，不要在一格里塞太多文字
+3. 对话要口语化、生动有趣，适合{target_audience}
+4. 避免长篇大论的解释，用简单的话表达
+
+【分镜要求】
+1. 每格漫画包含：场景描述、角色对话（可选，必须简短）、旁白（可选）
+2. 将知识点融入有趣的故事情节，确保知识点被准确呈现
+3. visual_prompt必须非常详细地描述画面内容
+4. 如果有角色对话，根据画面中说话人物的位置指定bubble_position：
    - 人物在左侧 -> "top_left" 或 "bottom_left"
    - 人物在右侧 -> "top_right" 或 "bottom_right"
    - 人物在中间 -> "center"
-   - 根据人物的上半身位置选择top或bottom
 
 请按以下JSON格式返回：
 {{
-    "title": "漫画标题",
+    "title": "漫画标题（简短有趣）",
     "characters": [
         {{
             "name": "角色名",
@@ -171,16 +240,20 @@ async def generate_comic_script(
     "panels": [
         {{
             "panel_number": 1,
-            "scene_description": "详细的场景描述",
-            "character_dialogue": "角色说的话（可选）",
-            "narration": "旁白文字（可选）",
+            "scene_description": "场景描述",
+            "character_dialogue": "简短对话，不超过15字",
+            "narration": "旁白（可选）",
             "bubble_position": "top_left",
-            "visual_prompt": "极其详细的画面描述，必须在开头重复角色的固定外观特征，然后描述动作、背景、颜色、构图等，确保AI能准确生成与知识点相关的图像"
+            "visual_prompt": "详细的画面描述，包含角色外观、动作、表情、背景、颜色等"
         }}
     ]
 }}
 
-注意：只返回JSON，不要其他内容。visual_prompt是最重要的字段，必须写得非常详细！每一格的visual_prompt都必须在开头重复角色的固定外观特征！"""
+注意：
+1. 只返回JSON，不要其他内容
+2. 对话必须简短！不超过15个字！
+3. 故事要连贯，每格之间要有逻辑关系
+4. visual_prompt要详细，确保AI能准确生成图像"""
 
     headers = {
         "Authorization": f"Bearer {OPENAI_API_KEY}",
@@ -193,14 +266,42 @@ async def generate_comic_script(
             {"role": "system", "content": style_config["system_prompt"]},
             {"role": "user", "content": prompt}
         ],
-        "temperature": 0.8,
-        "max_tokens": 2000
+        "temperature": 0.7,
+        "max_tokens": 3000
     }
 
     try:
-        response = requests.post(f"{OPENAI_BASE_URL}/chat/completions", headers=headers, json=payload, timeout=60)
-        response.raise_for_status()
-        result = response.json()
+        # 添加重试机制
+        max_retries = 3
+        last_error = None
+
+        for attempt in range(max_retries):
+            try:
+                print(f"[脚本生成] 第 {attempt + 1} 次尝试...")
+                response = requests.post(
+                    f"{OPENAI_BASE_URL}/chat/completions",
+                    headers=headers,
+                    json=payload,
+                    timeout=120  # 增加超时时间到120秒
+                )
+                response.raise_for_status()
+                result = response.json()
+                break  # 成功则跳出重试循环
+            except requests.exceptions.Timeout:
+                last_error = "请求超时，正在重试..."
+                print(f"[WARN] 第 {attempt + 1} 次请求超时")
+                if attempt == max_retries - 1:
+                    raise HTTPException(status_code=500, detail="脚本生成超时，请稍后重试")
+            except requests.exceptions.ConnectionError:
+                last_error = "网络连接错误，正在重试..."
+                print(f"[WARN] 第 {attempt + 1} 次连接错误")
+                if attempt == max_retries - 1:
+                    raise HTTPException(status_code=500, detail="网络连接失败，请检查网络后重试")
+            except requests.exceptions.RequestException as e:
+                last_error = str(e)
+                print(f"[WARN] 第 {attempt + 1} 次请求失败: {e}")
+                if attempt == max_retries - 1:
+                    raise HTTPException(status_code=500, detail=f"脚本生成失败: {last_error}")
 
         content = result["choices"][0]["message"]["content"]
 
@@ -211,6 +312,41 @@ async def generate_comic_script(
             content = content.split("```")[1].split("```")[0].strip()
 
         # 尝试解析JSON
+        import re
+
+        def repair_json(json_str):
+            """尝试修复常见的JSON错误"""
+            # 1. 移除BOM标记
+            json_str = json_str.replace('\ufeff', '')
+
+            # 2. 修复尾随逗号
+            json_str = re.sub(r',(\s*[}\]])', r'\1', json_str)
+
+            # 3. 修复缺少逗号的情况（在 } 或 ] 后面紧跟 { 或 " 的情况）
+            json_str = re.sub(r'(\})\s*(\{)', r'\1,\2', json_str)
+            json_str = re.sub(r'(\])\s*(\[)', r'\1,\2', json_str)
+            json_str = re.sub(r'(\})\s*(")', r'\1,\2', json_str)
+            json_str = re.sub(r'(")\s*(\{)', r'\1,\2', json_str)
+
+            # 4. 修复字符串中的换行符
+            # 找到所有字符串，替换其中的换行符
+            def fix_string_newlines(match):
+                s = match.group(0)
+                # 替换未转义的换行符
+                s = s.replace('\n', '\\n').replace('\r', '\\r')
+                return s
+
+            # 简单处理：替换所有非转义的换行
+            json_str = json_str.replace('\r\n', '\\n').replace('\r', '\\n')
+
+            # 5. 尝试截断到最后一个完整的JSON对象
+            # 找到最后一个 }] 或 }} 的位置
+            last_close = max(json_str.rfind('}]'), json_str.rfind('}}'))
+            if last_close > 0:
+                json_str = json_str[:last_close + 2]
+
+            return json_str
+
         try:
             script = json.loads(content)
             return script
@@ -221,20 +357,30 @@ async def generate_comic_script(
             print(f"[ERROR] Raw content (first 500 chars):")
             print(content[:500])
 
-            # 尝试修复常见的JSON错误
-            # 1. 移除可能的BOM标记
-            content = content.replace('\ufeff', '')
+            # 尝试修复JSON
+            repaired_content = repair_json(content)
 
-            # 2. 修复可能的尾随逗号
-            import re
-            content = re.sub(r',(\s*[}\]])', r'\1', content)
-
-            # 3. 再次尝试解析
             try:
-                script = json.loads(content)
+                script = json.loads(repaired_content)
                 print("[OK] JSON repaired successfully")
                 return script
-            except:
+            except json.JSONDecodeError as e2:
+                print(f"[ERROR] JSON repair failed: {e2.msg}")
+
+                # 最后尝试：使用更宽松的解析
+                try:
+                    # 尝试找到JSON的开始和结束
+                    start = content.find('{')
+                    end = content.rfind('}') + 1
+                    if start >= 0 and end > start:
+                        json_part = content[start:end]
+                        json_part = repair_json(json_part)
+                        script = json.loads(json_part)
+                        print("[OK] JSON extracted and parsed successfully")
+                        return script
+                except:
+                    pass
+
                 # 如果还是失败，抛出详细错误
                 raise HTTPException(
                     status_code=500,
@@ -252,7 +398,7 @@ async def generate_panel_image(
     style: ComicStyle,
     panel_number: int
 ) -> str:
-    """使用智谱AI生成单格漫画图片"""
+    """使用豆包 Seedream 4.0 生成单格漫画图片"""
 
     style_config = COMIC_STYLES[style]
 
@@ -267,7 +413,15 @@ async def generate_panel_image(
         "sketch": "hand-drawn character sketches, rough pencil style",
         "cyberpunk": "futuristic students with tech accessories, sci-fi style",
         "retro": "classic cartoon style children, vintage student designs",
-        "scifi": "future space explorers, advanced technology users"
+        "scifi": "future space explorers, advanced technology users",
+        "doraemon": "round cute characters with simple features, warm friendly expressions, classic Japanese manga style",
+        "onepiece": "energetic characters with exaggerated expressions, dynamic poses, bold outlines, adventure spirit",
+        "ghibli": "gentle characters with soft features, warm expressions, nature-loving, dreamy and whimsical style",
+        "naruto": "determined ninja students with headbands, energetic poses, dramatic expressions",
+        "dragonball": "muscular characters with spiky hair, powerful poses, martial arts fighters",
+        "shinkai": "realistic anime characters with detailed features, emotional expressions, beautiful lighting",
+        "detective": "intelligent students with sharp eyes, modern clothing, thoughtful expressions",
+        "crayon": "simple cartoon characters with round faces, comedic expressions, everyday clothing"
     }
 
     # 获取当前风格的角色名字
@@ -324,55 +478,94 @@ Technical Requirements:
 - High detail character expressions
 - Authentic manga aesthetic"""
 
-    # 使用智谱AI
-    headers = {
-        "Authorization": f"Bearer {ZHIPU_API_KEY}",
-        "Content-Type": "application/json"
-    }
+    # 优先使用豆包 Seedream 4.0
+    if DOUBAO_API_KEY and DOUBAO_ENDPOINT_ID:
+        headers = {
+            "Authorization": f"Bearer {DOUBAO_API_KEY}",
+            "Content-Type": "application/json"
+        }
 
-    # 智谱AI payload
-    payload = {
-        "model": "cogview-3-flash",
-        "prompt": visual_prompt,
-        "size": "1024x1024"
-    }
+        payload = {
+            "model": DOUBAO_ENDPOINT_ID,
+            "prompt": visual_prompt,
+            "n": 1,
+            "size": "1024x1024"
+        }
 
-    try:
-        print(f"调用智谱AI生成第{panel_number}格漫画...")
-        response = requests.post(ZHIPU_IMAGE_API_URL, headers=headers, json=payload, timeout=120)
+        # 添加重试机制
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                print(f"调用豆包 Seedream 4.0 生成第{panel_number}格漫画... (尝试 {attempt + 1}/{max_retries})")
+                response = requests.post(
+                    DOUBAO_IMAGE_API_URL,
+                    headers=headers,
+                    json=payload,
+                    timeout=180  # 增加超时时间到180秒
+                )
 
-        print(f"智谱AI响应状态码: {response.status_code}")
+                print(f"豆包 Seedream 响应状态码: {response.status_code}")
 
-        if response.status_code == 401:
-            print(f"错误: 智谱AI密钥无效或未配置")
-            placeholder_url = f"https://placehold.co/512x512/667eea/ffffff?text=Zhipu+API+Error"
-            return placeholder_url
+                if response.status_code == 200:
+                    result = response.json()
+                    print(f"豆包 Seedream 返回结果: {str(result)[:200]}...")
 
-        if response.status_code == 403:
-            print(f"错误: 智谱AI权限不足")
-            placeholder_url = f"https://placehold.co/512x512/667eea/ffffff?text=No+Permission"
-            return placeholder_url
+                    if "data" in result and len(result["data"]) > 0:
+                        image_url = result["data"][0].get("url")
+                        if image_url:
+                            print(f"[OK] 成功获取图片URL: {image_url[:80]}...")
+                            return image_url
 
-        response.raise_for_status()
-        result = response.json()
+                # 如果豆包失败，打印错误信息
+                print(f"[WARN] 豆包 Seedream 调用失败: {response.text[:200]}")
 
-        print(f"智谱AI返回结果: {result}")
+            except requests.exceptions.Timeout:
+                print(f"[WARN] 第 {attempt + 1} 次请求超时")
+            except requests.exceptions.ConnectionError:
+                print(f"[WARN] 第 {attempt + 1} 次连接错误")
+            except Exception as e:
+                print(f"[ERROR] 豆包 Seedream 调用异常: {str(e)}")
 
-        # 智谱AI返回格式
-        if "data" in result and len(result["data"]) > 0:
-            image_url = result["data"][0]["url"]
-            print(f"[OK] 成功获取图片URL: {image_url}")
-            return image_url
-        else:
-            print(f"[ERROR] API返回格式异常: {result}")
-            placeholder_url = f"https://placehold.co/512x512/667eea/ffffff?text=API+Error"
-            return placeholder_url
+            # 如果不是最后一次尝试，等待后重试
+            if attempt < max_retries - 1:
+                import time
+                time.sleep(2)  # 等待2秒后重试
 
-    except Exception as e:
-        # 如果图像生成失败，返回占位图片URL
-        print(f"[ERROR] 图像生成失败: {str(e)}")
-        placeholder_url = f"https://placehold.co/512x512/ff6b6b/ffffff?text={str(e)[:20]}"
-        return placeholder_url
+    # 备用：使用智谱AI
+    if ZHIPU_API_KEY:
+        headers = {
+            "Authorization": f"Bearer {ZHIPU_API_KEY}",
+            "Content-Type": "application/json"
+        }
+
+        payload = {
+            "model": "cogview-3-flash",
+            "prompt": visual_prompt,
+            "size": "1024x1024"
+        }
+
+        try:
+            print(f"[备用] 调用智谱AI生成第{panel_number}格漫画...")
+            response = requests.post(ZHIPU_IMAGE_API_URL, headers=headers, json=payload, timeout=120)
+
+            print(f"智谱AI响应状态码: {response.status_code}")
+
+            if response.status_code == 200:
+                result = response.json()
+                if "data" in result and len(result["data"]) > 0:
+                    image_url = result["data"][0]["url"]
+                    print(f"[OK] 智谱AI成功获取图片URL: {image_url}")
+                    return image_url
+
+            print(f"[ERROR] 智谱AI调用失败: {response.text[:200]}")
+
+        except Exception as e:
+            print(f"[ERROR] 智谱AI调用异常: {str(e)}")
+
+    # 如果所有API都失败，返回占位图片URL
+    print(f"[ERROR] 所有图像生成API都失败")
+    placeholder_url = f"https://placehold.co/512x512/667eea/ffffff?text=Panel+{panel_number}"
+    return placeholder_url
 
 
 def compose_comic_with_bubbles(
@@ -454,42 +647,56 @@ def compose_comic_with_bubbles(
 
                     # 计算文字大小和气泡尺寸
                     try:
-                        # 估算文字宽度（中文每个字约18px）
-                        text_width = len(bubble_text) * 18
-                        text_height = 24
+                        # 智能换行：每行最多显示的字符数
+                        max_chars_per_line = 12
 
-                        # 气泡边距
-                        padding_bubble = 15
-                        bubble_width = min(text_width + padding_bubble * 2, panel_size - 40)
-                        bubble_height = max(text_height + padding_bubble * 2, 50)
+                        # 将文字分成多行
+                        lines = []
+                        remaining_text = bubble_text
+                        while remaining_text:
+                            if len(remaining_text) <= max_chars_per_line:
+                                lines.append(remaining_text)
+                                break
+                            else:
+                                lines.append(remaining_text[:max_chars_per_line])
+                                remaining_text = remaining_text[max_chars_per_line:]
+
+                        # 计算气泡尺寸
+                        char_width = 16  # 每个字符的估算宽度
+                        line_height = 22  # 每行高度
+                        padding_bubble = 12
+
+                        # 找出最长行的宽度
+                        max_line_len = max(len(line) for line in lines)
+                        bubble_width = min(max_line_len * char_width + padding_bubble * 2, panel_size - 30)
+                        bubble_height = len(lines) * line_height + padding_bubble * 2
 
                         # 根据bubble_position决定气泡位置
                         bubble_pos = panel_data.get("bubble_position", "top_left")
 
                         if bubble_pos == "top_left":
-                            bubble_x = x + 15
-                            bubble_y = y + 15
+                            bubble_x = x + 10
+                            bubble_y = y + 10
                         elif bubble_pos == "top_right":
-                            bubble_x = x + panel_size - bubble_width - 15
-                            bubble_y = y + 15
+                            bubble_x = x + panel_size - bubble_width - 10
+                            bubble_y = y + 10
                         elif bubble_pos == "bottom_left":
-                            bubble_x = x + 15
-                            bubble_y = y + panel_size - bubble_height - 15
+                            bubble_x = x + 10
+                            bubble_y = y + panel_size - bubble_height - 10
                         elif bubble_pos == "bottom_right":
-                            bubble_x = x + panel_size - bubble_width - 15
-                            bubble_y = y + panel_size - bubble_height - 15
+                            bubble_x = x + panel_size - bubble_width - 10
+                            bubble_y = y + panel_size - bubble_height - 10
                         elif bubble_pos == "center":
                             bubble_x = x + (panel_size - bubble_width) // 2
                             bubble_y = y + (panel_size - bubble_height) // 2
                         else:
                             # 默认左上角
-                            bubble_x = x + 15
-                            bubble_y = y + 15
+                            bubble_x = x + 10
+                            bubble_y = y + 10
 
-                        # 绘制圆角矩形背景（使用函数开头的draw对象）
-                        corner_radius = 10
+                        # 绘制圆角矩形背景
+                        corner_radius = 8
 
-                        # 检查是否支持rounded_rectangle（PIL 8.0+）
                         if hasattr(draw, 'rounded_rectangle'):
                             draw.rounded_rectangle(
                                 [bubble_x, bubble_y, bubble_x + bubble_width, bubble_y + bubble_height],
@@ -499,7 +706,6 @@ def compose_comic_with_bubbles(
                                 width=2
                             )
                         else:
-                            # 降级使用普通矩形
                             draw.rectangle(
                                 [bubble_x, bubble_y, bubble_x + bubble_width, bubble_y + bubble_height],
                                 fill='white',
@@ -507,26 +713,18 @@ def compose_comic_with_bubbles(
                                 width=2
                             )
 
-                        # 绘制文字（居中）
-                        text_x = bubble_x + (bubble_width - text_width) // 2
-                        text_y = bubble_y + (bubble_height - text_height) // 2
-
-                        # 如果文字太长，简单换行
-                        if text_width > bubble_width - padding_bubble * 2:
-                            # 简单分成两行
-                            mid = len(bubble_text) // 2
-                            line1 = bubble_text[:mid]
-                            line2 = bubble_text[mid:]
-
-                            draw.text((bubble_x + padding_bubble, bubble_y + padding_bubble), line1, fill='black', font=font_small)
-                            draw.text((bubble_x + padding_bubble, bubble_y + padding_bubble + 20), line2, fill='black', font=font_small)
-                        else:
-                            draw.text((text_x, text_y), bubble_text, fill='black', font=font_small)
+                        # 绘制多行文字
+                        for line_idx, line in enumerate(lines):
+                            text_y = bubble_y + padding_bubble + line_idx * line_height
+                            # 计算每行文字的水平居中位置
+                            line_width = len(line) * char_width
+                            text_x = bubble_x + (bubble_width - line_width) // 2
+                            draw.text((text_x, text_y), line, fill='black', font=font_small)
 
                     except Exception as e:
                         # 如果出错，使用简单绘制
                         print(f"气泡绘制警告: {str(e)}")
-                        draw.text((x + 20, y + 20), bubble_text, fill='white', font=font_small)
+                        draw.text((x + 20, y + 20), bubble_text[:15], fill='white', font=font_small)
 
         # 保存图片
         os.makedirs(os.path.dirname(output_path), exist_ok=True)

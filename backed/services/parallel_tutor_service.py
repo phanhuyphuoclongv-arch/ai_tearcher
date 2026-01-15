@@ -60,6 +60,16 @@ class TutorResult:
     agents_used: List[str] = field(default_factory=list)
 
 
+@dataclass
+class ParallelGenerateResult:
+    """并行生成结果（不含Tutor整合）"""
+    topic: str = ""
+    left_panel: Dict[str, Any] = field(default_factory=dict)
+    right_panel: Dict[str, Any] = field(default_factory=dict)
+    execution_time_ms: float = 0.0
+    agents_used: List[str] = field(default_factory=list)
+
+
 class ParallelTutorService:
     """多Agent并行教学服务"""
 
@@ -77,7 +87,7 @@ class ParallelTutorService:
         question_count: int = 3
     ) -> TutorResult:
         """
-        编排器主流程
+        编排器主流程（旧版，保留兼容）
         1. 解析用户意图
         2. 并行调用Knowledge Agent和Quiz Agent
         3. 调用Tutor Agent整合结果
@@ -149,6 +159,88 @@ class ParallelTutorService:
 
         return TutorResult(
             teaching_text=tutor_response,
+            left_panel={
+                "type": "knowledge",
+                "content": knowledge_result.content,
+                "sources": knowledge_result.sources,
+                "confidence": knowledge_result.confidence,
+                "error": knowledge_result.error
+            },
+            right_panel={
+                "type": "quiz",
+                "questions": quiz_result.questions,
+                "difficulty_distribution": quiz_result.difficulty_distribution,
+                "error": quiz_result.error
+            },
+            execution_time_ms=execution_time,
+            agents_used=agents_used
+        )
+
+    async def parallel_generate(
+        self,
+        user_input: str,
+        course_id: Optional[int] = None,
+        difficulty: str = "medium",
+        question_count: int = 3
+    ) -> ParallelGenerateResult:
+        """
+        并行生成知识和题目（不调用Tutor Agent）
+        用于新的分步教学流程
+        """
+        start_time = time.time()
+        agents_used = []
+
+        # 1. 意图解析
+        intent = await self._analyze_intent(user_input, difficulty, question_count)
+
+        # 2. 准备并行任务
+        tasks = []
+
+        if intent.need_knowledge:
+            tasks.append(self._call_knowledge_agent(intent.topic, course_id))
+            agents_used.append("KnowledgeAgent")
+
+        if intent.need_practice:
+            tasks.append(self._call_quiz_agent(
+                intent.topic,
+                intent.question_count,
+                intent.difficulty
+            ))
+            agents_used.append("QuizAgent")
+
+        # 3. 并行执行
+        knowledge_result = KnowledgeResult()
+        quiz_result = QuizResult()
+
+        if tasks:
+            try:
+                results = await asyncio.wait_for(
+                    asyncio.gather(*tasks, return_exceptions=True),
+                    timeout=self.timeout
+                )
+
+                result_idx = 0
+                if intent.need_knowledge:
+                    if isinstance(results[result_idx], Exception):
+                        knowledge_result.error = str(results[result_idx])
+                    else:
+                        knowledge_result = results[result_idx]
+                    result_idx += 1
+
+                if intent.need_practice:
+                    if isinstance(results[result_idx], Exception):
+                        quiz_result.error = str(results[result_idx])
+                    else:
+                        quiz_result = results[result_idx]
+
+            except asyncio.TimeoutError:
+                knowledge_result.error = "请求超时"
+                quiz_result.error = "请求超时"
+
+        execution_time = (time.time() - start_time) * 1000
+
+        return ParallelGenerateResult(
+            topic=intent.topic,
             left_panel={
                 "type": "knowledge",
                 "content": knowledge_result.content,
@@ -266,7 +358,8 @@ class ParallelTutorService:
 2. 从基础概念开始，逐步深入
 3. 举例说明帮助理解
 4. 语言通俗易懂，适合学生学习
-5. 如果有公式，请用LaTeX格式
+5. 如果有数学公式，请用纯文本描述（如：x的平方写作x^2，求和写作sum，分数写作a/b），不要使用$符号或LaTeX格式
+6. 不要使用*符号（不要用**加粗**或*斜体*），直接用普通文本
 
 请开始讲解："""
 
@@ -421,6 +514,8 @@ class ParallelTutorService:
 2. 结构清晰，先总结知识要点
 3. 引导学生思考练习题，但不直接暴露答案
 4. 给出学习建议
+5. 如果涉及数学公式，请用纯文本描述（如：x的平方写作x^2），不要使用$符号或LaTeX格式
+6. 不要使用*符号（不要用**加粗**或*斜体*），直接用普通文本
 
 请生成教学总结："""
 
@@ -433,6 +528,331 @@ class ParallelTutorService:
 
         except Exception as e:
             return f"教学整合失败：{str(e)}"
+
+    async def grade_answers(
+        self,
+        topic: str,
+        questions: List[Dict[str, Any]],
+        user_answers: List[str]
+    ) -> Dict[str, Any]:
+        """
+        批改用户答案，返回详细解析
+        """
+        results = []
+        wrong_indices = []
+        weak_points = []
+        correct_count = 0
+
+        for i, (question, user_answer) in enumerate(zip(questions, user_answers)):
+            correct_answer = question.get("answer", "")
+            is_correct = user_answer.upper() == correct_answer.upper()
+
+            if is_correct:
+                correct_count += 1
+            else:
+                wrong_indices.append(i)
+
+            # 获取或生成解析
+            explanation = question.get("explanation", "")
+            if not explanation:
+                # 如果没有预设解析，使用AI生成
+                explanation = await self._generate_explanation(
+                    topic, question, correct_answer, user_answer
+                )
+
+            # 提取知识点
+            knowledge_point = await self._extract_knowledge_point(topic, question)
+
+            if not is_correct and knowledge_point:
+                if knowledge_point not in weak_points:
+                    weak_points.append(knowledge_point)
+
+            results.append({
+                "question_index": i,
+                "question_text": question.get("text", ""),
+                "user_answer": user_answer,
+                "correct_answer": correct_answer,
+                "is_correct": is_correct,
+                "explanation": explanation,
+                "knowledge_point": knowledge_point
+            })
+
+        total_count = len(questions)
+        score = (correct_count / total_count * 100) if total_count > 0 else 0
+
+        return {
+            "total_count": total_count,
+            "correct_count": correct_count,
+            "score": round(score, 1),
+            "results": results,
+            "wrong_question_indices": wrong_indices,
+            "weak_points": weak_points
+        }
+
+    async def _generate_explanation(
+        self,
+        topic: str,
+        question: Dict[str, Any],
+        correct_answer: str,
+        user_answer: str
+    ) -> str:
+        """生成题目解析"""
+        try:
+            prompt = f"""请为以下题目生成详细解析。
+
+主题：{topic}
+题目：{question.get('text', '')}
+选项：{json.dumps(question.get('choices', []), ensure_ascii=False)}
+正确答案：{correct_answer}
+学生答案：{user_answer}
+
+请解释：
+1. 为什么正确答案是 {correct_answer}
+2. 如果学生答错了，分析可能的错误原因
+3. 相关知识点回顾
+
+注意：
+- 如果涉及数学公式，请用纯文本描述（如：x的平方写作x^2），不要使用$符号或LaTeX格式
+- 不要使用*符号（不要用**加粗**或*斜体*），直接用普通文本
+
+解析："""
+
+            response, _ = await self.ai_service.chat_async(
+                question=prompt,
+                system_prompt="你是一位耐心的教师，擅长解析题目并帮助学生理解错误原因。"
+            )
+            return response.strip()
+        except Exception:
+            return "暂无解析"
+
+    async def _extract_knowledge_point(
+        self,
+        topic: str,
+        question: Dict[str, Any]
+    ) -> str:
+        """提取题目涉及的知识点"""
+        try:
+            prompt = f"""从以下题目中提取核心知识点，只返回知识点名称（10字以内）。
+
+主题：{topic}
+题目：{question.get('text', '')}
+
+知识点："""
+
+            response, _ = await self.ai_service.chat_async(
+                question=prompt,
+                system_prompt="你是一个知识点提取助手，只返回简短的知识点名称。"
+            )
+            return response.strip()[:20]  # 限制长度
+        except Exception:
+            return topic
+
+    async def recommend_similar_questions(
+        self,
+        topic: str,
+        wrong_questions: List[Dict[str, Any]],
+        difficulty: str = "medium",
+        count: int = 2
+    ) -> Dict[str, Any]:
+        """
+        根据错题推荐同类型巩固题目
+        """
+        reinforcement_questions = []
+        related_to = []
+
+        for wrong_q in wrong_questions:
+            # 为每道错题生成巩固题
+            similar_questions = await self._generate_similar_questions(
+                topic=topic,
+                original_question=wrong_q,
+                difficulty=difficulty,
+                count=count
+            )
+            reinforcement_questions.extend(similar_questions)
+            related_to.append(wrong_q.get("text", "")[:50])
+
+        return {
+            "reinforcement_questions": reinforcement_questions,
+            "related_to": related_to
+        }
+
+    async def _generate_similar_questions(
+        self,
+        topic: str,
+        original_question: Dict[str, Any],
+        difficulty: str,
+        count: int
+    ) -> List[Dict[str, Any]]:
+        """生成与原题相似的巩固题目"""
+        try:
+            prompt = f"""请根据以下错题，生成{count}道同类型的巩固练习题。
+
+主题：{topic}
+原题：{original_question.get('text', '')}
+原题知识点：{original_question.get('knowledge_point', topic)}
+难度要求：{difficulty}
+
+要求：
+1. 题目考察相同或相近的知识点
+2. 题型相同（选择题）
+3. 难度适中，帮助学生巩固理解
+
+请严格按照以下JSON格式返回：
+{{
+  "questions": [
+    {{
+      "id": "r1",
+      "type": "mcq",
+      "text": "题目内容",
+      "choices": ["A. 选项A", "B. 选项B", "C. 选项C", "D. 选项D"],
+      "answer": "A",
+      "explanation": "答案解析",
+      "difficulty": "{difficulty}",
+      "related_to": "原题知识点"
+    }}
+  ]
+}}"""
+
+            response, _ = await self.ai_service.chat_async(
+                question=prompt,
+                system_prompt="你是一位专业的出题专家，擅长设计针对性的巩固练习题。请只返回JSON格式。"
+            )
+
+            questions = self._parse_quiz_json(response)
+            # 添加标记表示这是巩固题
+            for q in questions:
+                q["is_reinforcement"] = True
+            return questions
+
+        except Exception as e:
+            return []
+
+    async def generate_tutor_summary(
+        self,
+        topic: str,
+        knowledge_content: str,
+        quiz_results: Dict[str, Any],
+        reinforcement_results: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """
+        根据用户作答情况生成个性化教学总结
+        """
+        try:
+            # 构建作答情况描述
+            score = quiz_results.get("score", 0)
+            correct_count = quiz_results.get("correct_count", 0)
+            total_count = quiz_results.get("total_count", 0)
+            weak_points = quiz_results.get("weak_points", [])
+
+            quiz_summary = f"初次测验：{correct_count}/{total_count}题正确，得分{score}分"
+            if weak_points:
+                quiz_summary += f"\n薄弱知识点：{', '.join(weak_points)}"
+
+            # 巩固题情况
+            reinforcement_summary = ""
+            if reinforcement_results:
+                r_score = reinforcement_results.get("score", 0)
+                r_correct = reinforcement_results.get("correct_count", 0)
+                r_total = reinforcement_results.get("total_count", 0)
+                reinforcement_summary = f"\n巩固练习：{r_correct}/{r_total}题正确，得分{r_score}分"
+
+            # 评估掌握程度
+            mastery_level = self._evaluate_mastery(score, reinforcement_results)
+
+            prompt = f"""你是一位经验丰富的AI教师，请根据学生的学习情况生成个性化教学总结。
+
+【学习主题】{topic}
+
+【知识讲解内容摘要】
+{knowledge_content[:1000] if len(knowledge_content) > 1000 else knowledge_content}
+
+【作答情况】
+{quiz_summary}
+{reinforcement_summary}
+
+【掌握程度评估】{mastery_level}
+
+请生成教学总结，包括：
+1. 对学生本次学习的整体评价
+2. 针对薄弱知识点的重点讲解和建议
+3. 后续学习建议（3-5条具体建议）
+
+注意：
+- 如果涉及数学公式，请用纯文本描述（如：x的平方写作x^2，求和写作sum），不要使用$符号或LaTeX格式
+- 不要使用*符号（不要用**加粗**或*斜体*），直接用普通文本
+- 不要生成任务清单、打卡表或每日计划表（如"第1天：..."、"[ ] 任务"等格式）
+- 不要在结尾添加签名落款（如"你的AI教师 日期"）
+- 不要在总结后面再单独列出"学习建议"板块，建议已包含在上面的内容中
+- 可以适当使用emoji增加趣味性
+请用鼓励性的语气，帮助学生建立信心。"""
+
+            response, _ = await self.ai_service.chat_async(
+                question=prompt,
+                system_prompt="你是一位经验丰富、善于鼓励学生的AI教师。"
+            )
+
+            # 提取学习建议
+            suggestions = self._extract_suggestions(response)
+
+            return {
+                "teaching_summary": response,
+                "learning_suggestions": suggestions,
+                "mastery_level": mastery_level
+            }
+
+        except Exception as e:
+            return {
+                "teaching_summary": f"教学总结生成失败：{str(e)}",
+                "learning_suggestions": [],
+                "mastery_level": "未知"
+            }
+
+    def _evaluate_mastery(
+        self,
+        initial_score: float,
+        reinforcement_results: Optional[Dict[str, Any]]
+    ) -> str:
+        """评估掌握程度"""
+        if reinforcement_results:
+            r_score = reinforcement_results.get("score", 0)
+            # 综合评估
+            if initial_score >= 80 and r_score >= 80:
+                return "优秀 - 知识掌握扎实"
+            elif initial_score >= 60 and r_score >= 70:
+                return "良好 - 通过巩固有明显进步"
+            elif r_score > initial_score:
+                return "进步中 - 巩固练习效果明显"
+            else:
+                return "需加强 - 建议重点复习薄弱知识点"
+        else:
+            if initial_score >= 90:
+                return "优秀 - 知识掌握扎实"
+            elif initial_score >= 70:
+                return "良好 - 基本掌握"
+            elif initial_score >= 60:
+                return "及格 - 需要巩固"
+            else:
+                return "需加强 - 建议重点复习"
+
+    def _extract_suggestions(self, summary: str) -> List[str]:
+        """从总结中提取学习建议"""
+        suggestions = []
+        lines = summary.split('\n')
+        in_suggestion_section = False
+
+        for line in lines:
+            line = line.strip()
+            if '建议' in line or '学习' in line:
+                in_suggestion_section = True
+            if in_suggestion_section and line:
+                # 匹配数字开头或者 - 开头的建议
+                if line[0].isdigit() or line.startswith('-') or line.startswith('•'):
+                    # 清理前缀
+                    suggestion = line.lstrip('0123456789.-•、) ').strip()
+                    if suggestion and len(suggestion) > 5:
+                        suggestions.append(suggestion)
+
+        return suggestions[:5]  # 最多返回5条建议
 
 
 # 便捷函数

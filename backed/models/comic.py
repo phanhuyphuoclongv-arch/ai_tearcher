@@ -20,6 +20,14 @@ class ComicStyle(str, enum.Enum):
     cyberpunk = "cyberpunk"         # 赛博朋克风格
     retro = "retro"                 # 复古卡通风格
     scifi = "scifi"                 # 未来科技风格
+    doraemon = "doraemon"           # 哆啦A梦风格
+    onepiece = "onepiece"           # 海贼王风格
+    ghibli = "ghibli"               # 吉卜力风格
+    naruto = "naruto"               # 火影忍者风格
+    dragonball = "dragonball"       # 龙珠风格
+    shinkai = "shinkai"             # 新海诚风格
+    detective = "detective"         # 柯南/侦探风格
+    crayon = "crayon"               # 蜡笔小新风格
 
 
 class ComicGeneration(Base):
