@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
     DASHSCOPE_API_KEY: str = ""  # 通义千问/通义万相API密钥
     ZHIPU_API_KEY: str = ""  # 智谱AI图像生成API密钥
+    DOUBAO_API_KEY: str = ""  # 豆包 Seedream 4.0 API密钥
+    DOUBAO_ENDPOINT_ID: str = ""  # 豆包 Seedream 4.0 推理接入点ID
 
     # 向量数据库配置
     VECTOR_DB_TYPE: str = "chroma"

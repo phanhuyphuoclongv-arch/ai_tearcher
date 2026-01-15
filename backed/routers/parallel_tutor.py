@@ -1,6 +1,7 @@
 """
 Parallel Tutor Router - 多Agent并行教学API路由
 实现设计文档中的并行教学系统接口
+支持：并行生成 → 作答 → 批改解析 → 错题巩固 → 教学总结
 """
 import logging
 import uuid
@@ -47,14 +48,74 @@ class QuizPanelData(BaseModel):
 
 
 class ParallelTutorResponse(BaseModel):
-    """并行教学响应"""
+    """并行教学响应（不含Tutor总结，等用户作答后再生成）"""
     success: bool
-    teaching_text: str = ""
     left_panel: KnowledgePanelData
     right_panel: QuizPanelData
     execution_time_ms: float = 0.0
     agents_used: List[str] = []
     trace_id: str
+    topic: str = ""  # 提取的主题，用于后续接口
+
+
+class GradeRequest(BaseModel):
+    """批改请求"""
+    topic: str = Field(..., description="学习主题")
+    questions: List[Dict[str, Any]] = Field(..., description="题目列表")
+    user_answers: List[str] = Field(..., description="用户答案列表")
+
+
+class GradeResultItem(BaseModel):
+    """单题批改结果"""
+    question_index: int
+    question_text: str
+    user_answer: str
+    correct_answer: str
+    is_correct: bool
+    explanation: str  # 详细解析
+    knowledge_point: str = ""  # 涉及的知识点
+
+
+class GradeResponse(BaseModel):
+    """批改响应"""
+    success: bool
+    total_count: int
+    correct_count: int
+    score: float
+    results: List[GradeResultItem]
+    wrong_question_indices: List[int]  # 错题索引
+    weak_points: List[str] = []  # 薄弱知识点
+
+
+class RecommendRequest(BaseModel):
+    """推荐巩固题目请求"""
+    topic: str = Field(..., description="学习主题")
+    wrong_questions: List[Dict[str, Any]] = Field(..., description="错题列表")
+    difficulty: str = Field("medium", description="难度")
+    count: int = Field(2, description="每道错题推荐的巩固题数量", ge=1, le=3)
+
+
+class RecommendResponse(BaseModel):
+    """推荐巩固题目响应"""
+    success: bool
+    reinforcement_questions: List[Dict[str, Any]]  # 巩固题目
+    related_to: List[str]  # 关联的原错题
+
+
+class TutorSummaryRequest(BaseModel):
+    """教学总结请求"""
+    topic: str = Field(..., description="学习主题")
+    knowledge_content: str = Field(..., description="知识讲解内容")
+    quiz_results: Dict[str, Any] = Field(..., description="作答结果")
+    reinforcement_results: Optional[Dict[str, Any]] = Field(None, description="巩固题作答结果")
+
+
+class TutorSummaryResponse(BaseModel):
+    """教学总结响应"""
+    success: bool
+    teaching_summary: str  # 教学总结
+    learning_suggestions: List[str] = []  # 学习建议
+    mastery_level: str = ""  # 掌握程度评估
 
 
 class SystemStatusResponse(BaseModel):
@@ -73,15 +134,14 @@ async def parallel_teach(
     current_user: User = Depends(get_current_user)
 ):
     """
-    并行教学接口
+    并行教学接口 - 第一步
 
-    根据用户输入，并行调用Knowledge Agent和Quiz Agent，
-    然后由Tutor Agent整合为教学内容。
+    并行调用Knowledge Agent和Quiz Agent生成知识讲解和练习题。
+    不调用Tutor Agent，等用户作答后再生成教学总结。
 
     返回结构化数据，支持前端左右分栏展示：
     - 左侧：知识讲解 + 来源引用
     - 右侧：练习题目
-    - 中间：教学整合文本
     """
     trace_id = str(uuid.uuid4())
     logger.info(f"[{trace_id}] User {current_user.id} parallel teach: {request.query[:50]}...")
@@ -90,29 +150,16 @@ async def parallel_teach(
         # 获取并行教学服务
         tutor_service = get_parallel_tutor_service(db)
 
-        # 执行并行教学编排
-        result: TutorResult = await tutor_service.orchestrate(
+        # 执行并行生成（不调用Tutor Agent）
+        result = await tutor_service.parallel_generate(
             user_input=request.query,
             course_id=request.course_id,
             difficulty=request.difficulty,
             question_count=request.question_count
         )
 
-        # 保存对话记录
-        chat_record = ChatHistory(
-            user_id=current_user.id,
-            conversation_id=trace_id,
-            question=request.query,
-            answer=result.teaching_text,
-            trace_id=trace_id,
-            course_id=request.course_id
-        )
-        db.add(chat_record)
-        db.commit()
-
         return ParallelTutorResponse(
             success=True,
-            teaching_text=result.teaching_text,
             left_panel=KnowledgePanelData(
                 type=result.left_panel.get("type", "knowledge"),
                 content=result.left_panel.get("content", ""),
@@ -128,7 +175,8 @@ async def parallel_teach(
             ),
             execution_time_ms=result.execution_time_ms,
             agents_used=result.agents_used,
-            trace_id=trace_id
+            trace_id=trace_id,
+            topic=result.topic
         )
 
     except Exception as e:
@@ -239,3 +287,117 @@ async def quiz_only(
     except Exception as e:
         logger.error(f"[{trace_id}] Quiz only error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/grade", response_model=GradeResponse)
+async def grade_answers(
+    request: GradeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    批改答案接口 - 第二步
+
+    对用户提交的答案进行批改，返回详细解析和薄弱知识点。
+    """
+    logger.info(f"User {current_user.id} grading answers for topic: {request.topic}")
+
+    try:
+        tutor_service = get_parallel_tutor_service(db)
+        result = await tutor_service.grade_answers(
+            topic=request.topic,
+            questions=request.questions,
+            user_answers=request.user_answers
+        )
+
+        return GradeResponse(
+            success=True,
+            total_count=result["total_count"],
+            correct_count=result["correct_count"],
+            score=result["score"],
+            results=[GradeResultItem(**item) for item in result["results"]],
+            wrong_question_indices=result["wrong_question_indices"],
+            weak_points=result.get("weak_points", [])
+        )
+
+    except Exception as e:
+        logger.error(f"Grade answers error: {e}")
+        raise HTTPException(status_code=500, detail=f"批改失败: {str(e)}")
+
+
+@router.post("/recommend-similar", response_model=RecommendResponse)
+async def recommend_similar_questions(
+    request: RecommendRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    推荐同类型巩固题目接口 - 第三步（可选）
+
+    根据用户的错题，生成同类型的巩固练习题。
+    """
+    logger.info(f"User {current_user.id} requesting similar questions for topic: {request.topic}")
+
+    try:
+        tutor_service = get_parallel_tutor_service(db)
+        result = await tutor_service.recommend_similar_questions(
+            topic=request.topic,
+            wrong_questions=request.wrong_questions,
+            difficulty=request.difficulty,
+            count=request.count
+        )
+
+        return RecommendResponse(
+            success=True,
+            reinforcement_questions=result["reinforcement_questions"],
+            related_to=result["related_to"]
+        )
+
+    except Exception as e:
+        logger.error(f"Recommend similar questions error: {e}")
+        raise HTTPException(status_code=500, detail=f"推荐题目失败: {str(e)}")
+
+
+@router.post("/tutor-summary", response_model=TutorSummaryResponse)
+async def generate_tutor_summary(
+    request: TutorSummaryRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    生成教学总结接口 - 最后一步
+
+    根据用户的作答情况（包括巩固题），由Tutor Agent生成个性化教学总结。
+    """
+    logger.info(f"User {current_user.id} requesting tutor summary for topic: {request.topic}")
+
+    try:
+        tutor_service = get_parallel_tutor_service(db)
+        result = await tutor_service.generate_tutor_summary(
+            topic=request.topic,
+            knowledge_content=request.knowledge_content,
+            quiz_results=request.quiz_results,
+            reinforcement_results=request.reinforcement_results
+        )
+
+        # 保存对话记录
+        chat_record = ChatHistory(
+            user_id=current_user.id,
+            conversation_id=str(uuid.uuid4()),
+            question=f"学习主题: {request.topic}",
+            answer=result["teaching_summary"],
+            course_id=None
+        )
+        db.add(chat_record)
+        db.commit()
+
+        return TutorSummaryResponse(
+            success=True,
+            teaching_summary=result["teaching_summary"],
+            learning_suggestions=result.get("learning_suggestions", []),
+            mastery_level=result.get("mastery_level", "")
+        )
+
+    except Exception as e:
+        logger.error(f"Generate tutor summary error: {e}")
+        raise HTTPException(status_code=500, detail=f"生成教学总结失败: {str(e)}")

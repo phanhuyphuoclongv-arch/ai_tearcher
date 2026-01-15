@@ -664,6 +664,58 @@ export function practiceWrongQuestion(wrongId, userAnswer) {
   })
 }
 
+// ==================== 错题本AI增强功能 ====================
+
+// AI生成相似题目
+export function generateSimilarQuestions(wrongId, data) {
+  return request({
+    url: '/wrong-questions/' + wrongId + '/generate-similar',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// AI生成复习计划
+export function generateReviewPlan(data) {
+  return request({
+    url: '/wrong-questions/review-plan',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// AI薄弱知识点分析
+export function getWeaknessAnalysis(params) {
+  return request({
+    url: '/wrong-questions/weakness-analysis',
+    method: 'get',
+    params,
+    timeout: 60000
+  })
+}
+
+// AI苏格拉底式引导 - 开始
+export function startSocraticTutor(wrongId, data) {
+  return request({
+    url: '/wrong-questions/' + wrongId + '/socratic-tutor',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// AI苏格拉底式引导 - 继续对话
+export function continueSocraticTutor(data) {
+  return request({
+    url: '/wrong-questions/socratic-continue',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
 
 
 // ==================== 学习笔记 ====================
@@ -703,6 +755,56 @@ export function deleteNote(noteId) {
   return request({
     url: '/notes/' + noteId,
     method: 'delete'
+  })
+}
+
+// ==================== 笔记AI增强功能 ====================
+
+// AI生成摘要
+export function summarizeNote(noteId, data) {
+  return request({
+    url: '/notes/' + noteId + '/summarize',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// AI优化润色笔记
+export function optimizeNote(noteId, data) {
+  return request({
+    url: '/notes/' + noteId + '/optimize',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// AI生成标签
+export function generateNoteTags(noteId, data) {
+  return request({
+    url: '/notes/' + noteId + '/generate-tags',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// AI生成思维导图
+export function generateNoteMindmap(noteId, data) {
+  return request({
+    url: '/notes/' + noteId + '/mindmap',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 应用优化后的内容
+export function applyOptimizedContent(noteId) {
+  return request({
+    url: '/notes/' + noteId + '/apply-optimized',
+    method: 'post'
   })
 }
 
@@ -1133,6 +1235,36 @@ export function getQuizOnly(topic, count, difficulty) {
     url: '/parallel-tutor/quiz-only',
     method: 'post',
     params: { topic, count, difficulty },
+    timeout: 60000
+  })
+}
+
+// 批改答案
+export function gradeAnswers(data) {
+  return request({
+    url: '/parallel-tutor/grade',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 推荐同类型巩固题目
+export function recommendSimilarQuestions(data) {
+  return request({
+    url: '/parallel-tutor/recommend-similar',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}
+
+// 生成教学总结
+export function generateTutorSummary(data) {
+  return request({
+    url: '/parallel-tutor/tutor-summary',
+    method: 'post',
+    data,
     timeout: 60000
   })
 }

@@ -17,8 +17,19 @@
       </div>
     </div>
 
+    <!-- 学习进度步骤条 -->
+    <div class="progress-steps" v-if="currentPhase !== 'input'">
+      <el-steps :active="phaseIndex" finish-status="success" align-center>
+        <el-step title="知识学习" description="阅读知识点" />
+        <el-step title="练习测验" description="完成题目" />
+        <el-step title="批改解析" description="查看结果" />
+        <el-step title="巩固提升" description="错题巩固" />
+        <el-step title="教学总结" description="AI总结" />
+      </el-steps>
+    </div>
+
     <!-- 输入区域 -->
-    <div class="input-section">
+    <div class="input-section" v-if="currentPhase === 'input'">
       <el-card shadow="hover" class="input-card">
         <div class="input-form">
           <el-input
@@ -105,12 +116,12 @@
             </div>
           </template>
 
-          <div class="panel-content" v-loading="loading && !leftPanel.content">
+          <div class="panel-content" v-loading="knowledgeLoading" element-loading-text="Knowledge Agent 生成中...">
             <div v-if="leftPanel.error" class="error-message">
               <el-alert :title="leftPanel.error" type="error" show-icon :closable="false" />
             </div>
             <div v-else-if="leftPanel.content" class="knowledge-content" v-html="renderedKnowledge"></div>
-            <el-empty v-else description="等待知识生成..." />
+            <el-empty v-else-if="!knowledgeLoading" description="等待知识生成..." />
           </div>
 
           <!-- 来源引用 -->
@@ -142,88 +153,148 @@
             <div class="panel-header">
               <div class="panel-title">
                 <el-icon><EditPen /></el-icon>
-                <span>练习题目</span>
+                <span>{{ isReinforcementMode ? '巩固练习' : '练习题目' }}</span>
+                <el-tag v-if="isReinforcementMode" type="warning" size="small" style="margin-left: 8px;">巩固模式</el-tag>
               </div>
-              <div class="difficulty-tags" v-if="rightPanel.difficulty_distribution">
-                <el-tag size="small" type="success" v-if="rightPanel.difficulty_distribution.easy">
+              <div class="difficulty-tags" v-if="currentQuestions.length > 0 && !isReinforcementMode">
+                <el-tag size="small" type="success" v-if="rightPanel.difficulty_distribution?.easy">
                   简单: {{ rightPanel.difficulty_distribution.easy }}
                 </el-tag>
-                <el-tag size="small" type="warning" v-if="rightPanel.difficulty_distribution.medium">
+                <el-tag size="small" type="warning" v-if="rightPanel.difficulty_distribution?.medium">
                   中等: {{ rightPanel.difficulty_distribution.medium }}
                 </el-tag>
-                <el-tag size="small" type="danger" v-if="rightPanel.difficulty_distribution.hard">
+                <el-tag size="small" type="danger" v-if="rightPanel.difficulty_distribution?.hard">
                   困难: {{ rightPanel.difficulty_distribution.hard }}
                 </el-tag>
               </div>
             </div>
           </template>
 
-          <div class="panel-content" v-loading="loading && rightPanel.questions.length === 0">
-            <div v-if="rightPanel.error" class="error-message">
+          <div class="panel-content" v-loading="quizLoading" element-loading-text="Quiz Agent 生成中...">
+            <div v-if="rightPanel.error && !isReinforcementMode" class="error-message">
               <el-alert :title="rightPanel.error" type="error" show-icon :closable="false" />
             </div>
-            <div v-else-if="rightPanel.questions.length > 0" class="quiz-content">
+            <div v-else-if="currentQuestions.length > 0" class="quiz-content">
               <div
-                v-for="(question, qIndex) in rightPanel.questions"
+                v-for="(question, qIndex) in currentQuestions"
                 :key="question.id || qIndex"
                 class="question-item"
+                :class="{
+                  'correct-question': showGradeResults && gradeResults[qIndex]?.is_correct,
+                  'wrong-question': showGradeResults && gradeResults[qIndex] && !gradeResults[qIndex].is_correct
+                }"
               >
                 <div class="question-header">
                   <span class="question-number">题目 {{ qIndex + 1 }}</span>
-                  <el-tag :type="getDifficultyType(question.difficulty)" size="small">
-                    {{ getDifficultyText(question.difficulty) }}
-                  </el-tag>
+                  <div class="question-tags">
+                    <el-tag :type="getDifficultyType(question.difficulty)" size="small">
+                      {{ getDifficultyText(question.difficulty) }}
+                    </el-tag>
+                    <el-tag v-if="question.is_reinforcement" type="warning" size="small">巩固题</el-tag>
+                    <el-tag v-if="showGradeResults && gradeResults[qIndex]"
+                            :type="gradeResults[qIndex].is_correct ? 'success' : 'danger'"
+                            size="small">
+                      {{ gradeResults[qIndex].is_correct ? '正确' : '错误' }}
+                    </el-tag>
+                  </div>
                 </div>
                 <div class="question-text">{{ question.text }}</div>
-                <el-radio-group v-model="userAnswers[qIndex]" class="choices-group">
+                <el-radio-group v-model="currentAnswers[qIndex]" class="choices-group">
                   <el-radio
                     v-for="(choice, cIndex) in question.choices"
                     :key="cIndex"
                     :value="choice.charAt(0)"
-                    :disabled="showAnswers"
+                    :disabled="showGradeResults"
                     class="choice-item"
+                    :class="{
+                      'correct-choice': showGradeResults && choice.charAt(0) === question.answer,
+                      'wrong-choice': showGradeResults && currentAnswers[qIndex] === choice.charAt(0) && currentAnswers[qIndex] !== question.answer
+                    }"
                   >
                     {{ choice }}
-                    <el-icon v-if="showAnswers && choice.charAt(0) === question.answer" class="correct-icon"><CircleCheck /></el-icon>
-                    <el-icon v-if="showAnswers && userAnswers[qIndex] === choice.charAt(0) && userAnswers[qIndex] !== question.answer" class="wrong-icon"><CircleClose /></el-icon>
+                    <el-icon v-if="showGradeResults && choice.charAt(0) === question.answer" class="correct-icon"><CircleCheck /></el-icon>
+                    <el-icon v-if="showGradeResults && currentAnswers[qIndex] === choice.charAt(0) && currentAnswers[qIndex] !== question.answer" class="wrong-icon"><CircleClose /></el-icon>
                   </el-radio>
                 </el-radio-group>
 
-                <!-- 答案解析 -->
-                <el-collapse v-if="showAnswers && question.explanation" class="explanation-collapse">
-                  <el-collapse-item title="查看解析">
-                    <div class="explanation-content">{{ question.explanation }}</div>
-                  </el-collapse-item>
-                </el-collapse>
+                <!-- 答案解析（批改后显示） -->
+                <div v-if="showGradeResults && gradeResults[qIndex]" class="explanation-section">
+                  <el-alert
+                    :type="gradeResults[qIndex].is_correct ? 'success' : 'warning'"
+                    :closable="false"
+                    class="grade-alert"
+                  >
+                    <template #title>
+                      <span v-if="gradeResults[qIndex].is_correct">回答正确！</span>
+                      <span v-else>正确答案是：{{ gradeResults[qIndex].correct_answer }}</span>
+                    </template>
+                  </el-alert>
+                  <div class="explanation-content">
+                    <div class="explanation-title">
+                      <el-icon><InfoFilled /></el-icon>
+                      解析
+                    </div>
+                    <div class="explanation-text">{{ gradeResults[qIndex].explanation }}</div>
+                    <div v-if="gradeResults[qIndex].knowledge_point" class="knowledge-point-tag">
+                      <el-tag type="info" size="small">知识点：{{ gradeResults[qIndex].knowledge_point }}</el-tag>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-            <el-empty v-else description="等待题目生成..." />
+            <el-empty v-else-if="!quizLoading" description="等待题目生成..." />
           </div>
-
-          <!-- 提交答案按钮 -->
-          <div class="quiz-actions" v-if="rightPanel.questions.length > 0">
-            <el-button v-if="!showAnswers" type="primary" @click="submitAnswers" :disabled="!canSubmit">
-              <el-icon><Check /></el-icon>
-              提交答案
-            </el-button>
-            <div v-else class="quiz-result">
-              <el-result
-                :icon="quizScore >= 60 ? 'success' : 'warning'"
-                :title="`得分: ${quizScore}分`"
-                :sub-title="`正确 ${correctCount}/${rightPanel.questions.length} 题`"
-              />
-              <el-button @click="resetQuiz" type="info" plain>
-                <el-icon><RefreshRight /></el-icon>
-                重新作答
+          <div class="quiz-actions" v-if="currentQuestions.length > 0">
+            <!-- 未批改状态：显示提交按钮 -->
+            <div v-if="!showGradeResults" class="submit-section">
+              <el-button type="primary" @click="submitForGrading" :loading="gradingLoading" :disabled="!canSubmit">
+                <el-icon><Check /></el-icon>
+                提交答案
               </el-button>
+              <span class="answer-progress">已答 {{ answeredCount }}/{{ currentQuestions.length }} 题</span>
+            </div>
+
+            <!-- 批改后状态 -->
+            <div v-else class="graded-section">
+              <!-- 得分展示 -->
+              <div class="score-display">
+                <el-result
+                  :icon="currentScore >= 60 ? 'success' : 'warning'"
+                  :title="`得分: ${currentScore}分`"
+                  :sub-title="`正确 ${currentCorrectCount}/${currentQuestions.length} 题`"
+                />
+              </div>
+
+              <!-- 操作按钮 -->
+              <div class="action-buttons">
+                <!-- 有错题时显示巩固选项 -->
+                <div v-if="hasWrongQuestions && !isReinforcementMode" class="reinforcement-option">
+                  <el-button type="warning" @click="getReinforcementQuestions" :loading="reinforcementLoading">
+                    <el-icon><Refresh /></el-icon>
+                    获取巩固题目 ({{ wrongQuestionCount }}道错题)
+                  </el-button>
+                </div>
+
+                <!-- 生成教学总结按钮 -->
+                <el-button type="success" @click="generateSummary" :loading="summaryLoading">
+                  <el-icon><UserFilled /></el-icon>
+                  {{ isReinforcementMode ? '生成最终总结' : '生成教学总结' }}
+                </el-button>
+
+                <!-- 重新开始 -->
+                <el-button @click="resetAll" type="info" plain>
+                  <el-icon><RefreshRight /></el-icon>
+                  重新开始
+                </el-button>
+              </div>
             </div>
           </div>
         </el-card>
       </div>
     </div>
 
-    <!-- 教学整合区域 -->
-    <div class="tutor-section" v-if="teachingText">
+    <!-- 教学总结区域 -->
+    <div class="tutor-section" v-if="teachingSummary">
       <el-card shadow="hover" class="tutor-card">
         <template #header>
           <div class="panel-header">
@@ -231,9 +302,25 @@
               <el-icon><UserFilled /></el-icon>
               <span>AI教师总结</span>
             </div>
+            <el-tag v-if="masteryLevel" :type="getMasteryTagType(masteryLevel)" size="small">
+              {{ masteryLevel }}
+            </el-tag>
           </div>
         </template>
-        <div class="tutor-content" v-html="renderedTeaching"></div>
+        <div class="tutor-content" v-html="renderedSummary"></div>
+
+        <!-- 学习建议 -->
+        <div v-if="learningSuggestions.length > 0" class="suggestions-section">
+          <el-divider content-position="left">
+            <el-icon><Opportunity /></el-icon>
+            学习建议
+          </el-divider>
+          <ul class="suggestions-list">
+            <li v-for="(suggestion, index) in learningSuggestions" :key="index">
+              {{ suggestion }}
+            </li>
+          </ul>
+        </div>
       </el-card>
     </div>
 
@@ -272,31 +359,42 @@ import { ElMessage } from 'element-plus'
 import {
   Connection, Monitor, Promotion, Loading, CircleCheck, Timer,
   Reading, Document, EditPen, Check, CircleClose, RefreshRight,
-  UserFilled, Cpu
+  UserFilled, Cpu, Refresh, InfoFilled
 } from '@element-plus/icons-vue'
 import MarkdownIt from 'markdown-it'
-import { parallelTeach, getParallelTutorStatus, getCourses } from '@/api'
+import {
+  parallelTeach,
+  getParallelTutorStatus,
+  getCourses,
+  gradeAnswers,
+  recommendSimilarQuestions,
+  generateTutorSummary,
+  getKnowledgeOnly,
+  getQuizOnly
+} from '@/api'
 
 const md = new MarkdownIt()
 
-// 状态
+// ==================== 基础状态 ====================
 const loading = ref(false)
 const userQuery = ref('')
 const difficulty = ref('medium')
 const questionCount = ref(3)
 const selectedCourseId = ref(null)
 const courses = ref([])
+const currentTopic = ref('')
 
-// 执行信息
+// 学习阶段: input -> learning -> quiz -> graded -> reinforcement -> summary
+const currentPhase = ref('input')
+
+// ==================== 执行信息 ====================
 const executionInfo = ref({
   agents_used: [],
   execution_time_ms: 0
 })
-
-// 所有Agent列表
 const allAgents = ['KnowledgeAgent', 'QuizAgent', 'TutorAgent']
 
-// 左侧面板数据（知识）
+// ==================== 面板数据 ====================
 const leftPanel = ref({
   type: 'knowledge',
   content: '',
@@ -305,7 +403,6 @@ const leftPanel = ref({
   error: null
 })
 
-// 右侧面板数据（练习）
 const rightPanel = ref({
   type: 'quiz',
   questions: [],
@@ -313,16 +410,36 @@ const rightPanel = ref({
   error: null
 })
 
-// 教学整合文本
-const teachingText = ref('')
+// ==================== 题目和答案 ====================
+const originalQuestions = ref([])  // 原始题目
+const reinforcementQuestions = ref([])  // 巩固题目
+const currentAnswers = ref([])  // 当前答案
+const isReinforcementMode = ref(false)  // 是否在巩固模式
 
-// 用户答案
-const userAnswers = ref([])
-const showAnswers = ref(false)
-const quizScore = ref(0)
-const correctCount = ref(0)
+// ==================== 批改结果 ====================
+const showGradeResults = ref(false)
+const gradeResults = ref([])
+const currentScore = ref(0)
+const currentCorrectCount = ref(0)
+const weakPoints = ref([])
 
-// 系统状态
+// 保存初次测验结果用于最终总结
+const initialQuizResults = ref(null)
+const reinforcementGradeResults = ref(null)
+
+// ==================== 加载状态 ====================
+const knowledgeLoading = ref(false)  // 知识面板加载状态
+const quizLoading = ref(false)       // 题目面板加载状态
+const gradingLoading = ref(false)
+const reinforcementLoading = ref(false)
+const summaryLoading = ref(false)
+
+// ==================== 教学总结 ====================
+const teachingSummary = ref('')
+const learningSuggestions = ref([])
+const masteryLevel = ref('')
+
+// ==================== 系统状态 ====================
 const statusDialogVisible = ref(false)
 const systemStatus = ref({
   status: 'unknown',
@@ -330,9 +447,16 @@ const systemStatus = ref({
   description: ''
 })
 
-// 计算属性
+// ==================== 计算属性 ====================
 const hasResult = computed(() => {
-  return leftPanel.value.content || rightPanel.value.questions.length > 0 || leftPanel.value.error || rightPanel.value.error
+  // 当开始加载时就显示面板，让用户看到并行加载效果
+  return knowledgeLoading.value || quizLoading.value ||
+    leftPanel.value.content || currentQuestions.value.length > 0 ||
+    leftPanel.value.error || rightPanel.value.error
+})
+
+const currentQuestions = computed(() => {
+  return isReinforcementMode.value ? reinforcementQuestions.value : originalQuestions.value
 })
 
 const renderedKnowledge = computed(() => {
@@ -340,17 +464,46 @@ const renderedKnowledge = computed(() => {
   return md.render(leftPanel.value.content)
 })
 
-const renderedTeaching = computed(() => {
-  if (!teachingText.value) return ''
-  return md.render(teachingText.value)
+const renderedSummary = computed(() => {
+  if (!teachingSummary.value) return ''
+  return md.render(teachingSummary.value)
 })
 
 const canSubmit = computed(() => {
-  return rightPanel.value.questions.length > 0 &&
-    userAnswers.value.filter(a => a !== null && a !== undefined).length === rightPanel.value.questions.length
+  return currentQuestions.value.length > 0 &&
+    currentAnswers.value.filter(a => a !== null && a !== undefined && a !== '').length === currentQuestions.value.length
 })
 
-// 方法
+const answeredCount = computed(() => {
+  return currentAnswers.value.filter(a => a !== null && a !== undefined && a !== '').length
+})
+
+const hasWrongQuestions = computed(() => {
+  return gradeResults.value.some(r => !r.is_correct)
+})
+
+const wrongQuestionCount = computed(() => {
+  return gradeResults.value.filter(r => !r.is_correct).length
+})
+
+const phaseIndex = computed(() => {
+  const phases = ['input', 'learning', 'quiz', 'graded', 'reinforcement', 'summary']
+  return phases.indexOf(currentPhase.value)
+})
+
+// ==================== 方法 ====================
+
+// 提取主题（简单处理）
+const extractTopic = (input) => {
+  let topic = input
+  const removeWords = ['请', '帮我', '讲解', '解释', '学习', '了解', '练习', '题目', '出题', '并', '和', '以及']
+  removeWords.forEach(word => {
+    topic = topic.replace(new RegExp(word, 'g'), '')
+  })
+  return topic.trim() || input
+}
+
+// 开始教学 - 并行调用两个API
 const handleSubmit = async () => {
   if (!userQuery.value.trim()) {
     ElMessage.warning('请输入学习主题')
@@ -359,49 +512,75 @@ const handleSubmit = async () => {
 
   loading.value = true
   resetResults()
+  currentPhase.value = 'learning'
 
-  try {
-    const response = await parallelTeach({
-      query: userQuery.value,
-      course_id: selectedCourseId.value,
-      difficulty: difficulty.value,
-      question_count: questionCount.value
+  // 提取主题
+  const topic = extractTopic(userQuery.value)
+  currentTopic.value = topic
+
+  // 设置各自的加载状态
+  knowledgeLoading.value = true
+  quizLoading.value = true
+
+  const startTime = Date.now()
+
+  // 并行调用两个API - 用户可以看到左右面板各自独立加载
+  const knowledgePromise = getKnowledgeOnly(topic, selectedCourseId.value)
+    .then(response => {
+      knowledgeLoading.value = false
+      if (response.success) {
+        leftPanel.value = {
+          type: 'knowledge',
+          content: response.content || '',
+          sources: response.sources || [],
+          confidence: response.confidence || 0,
+          error: response.error
+        }
+        // 更新Agent状态
+        if (!executionInfo.value.agents_used.includes('KnowledgeAgent')) {
+          executionInfo.value.agents_used.push('KnowledgeAgent')
+        }
+      } else {
+        leftPanel.value.error = response.error || '知识生成失败'
+      }
+    })
+    .catch(error => {
+      knowledgeLoading.value = false
+      leftPanel.value.error = error.message || '知识生成失败'
     })
 
-    if (response.success) {
-      // 更新左侧面板
-      leftPanel.value = {
-        type: response.left_panel?.type || 'knowledge',
-        content: response.left_panel?.content || '',
-        sources: response.left_panel?.sources || [],
-        confidence: response.left_panel?.confidence || 0,
-        error: response.left_panel?.error
+  const quizPromise = getQuizOnly(topic, questionCount.value, difficulty.value)
+    .then(response => {
+      quizLoading.value = false
+      if (response.success) {
+        rightPanel.value = {
+          type: 'quiz',
+          questions: response.questions || [],
+          difficulty_distribution: response.difficulty_distribution || {},
+          error: response.error
+        }
+        originalQuestions.value = response.questions || []
+        currentAnswers.value = new Array(originalQuestions.value.length).fill('')
+        // 更新Agent状态
+        if (!executionInfo.value.agents_used.includes('QuizAgent')) {
+          executionInfo.value.agents_used.push('QuizAgent')
+        }
+      } else {
+        rightPanel.value.error = response.error || '题目生成失败'
       }
+    })
+    .catch(error => {
+      quizLoading.value = false
+      rightPanel.value.error = error.message || '题目生成失败'
+    })
 
-      // 更新右侧面板
-      rightPanel.value = {
-        type: response.right_panel?.type || 'quiz',
-        questions: response.right_panel?.questions || [],
-        difficulty_distribution: response.right_panel?.difficulty_distribution || {},
-        error: response.right_panel?.error
-      }
+  // 等待两个请求都完成
+  try {
+    await Promise.all([knowledgePromise, quizPromise])
 
-      // 初始化用户答案数组
-      userAnswers.value = new Array(rightPanel.value.questions.length).fill(null)
-
-      // 更新教学文本
-      teachingText.value = response.teaching_text || ''
-
-      // 更新执行信息
-      executionInfo.value = {
-        agents_used: response.agents_used || [],
-        execution_time_ms: response.execution_time_ms || 0
-      }
-
-      ElMessage.success('教学内容生成完成')
-    } else {
-      ElMessage.error('生成失败，请重试')
-    }
+    executionInfo.value.execution_time_ms = Date.now() - startTime
+    currentPhase.value = 'quiz'
+    ElMessage.success('知识和题目并行生成完成，请开始作答')
   } catch (error) {
     console.error('并行教学请求失败:', error)
     ElMessage.error('请求失败: ' + (error.message || '未知错误'))
@@ -410,17 +589,165 @@ const handleSubmit = async () => {
   }
 }
 
+// 提交答案进行批改
+const submitForGrading = async () => {
+  if (!canSubmit.value) {
+    ElMessage.warning('请完成所有题目后再提交')
+    return
+  }
+
+  gradingLoading.value = true
+
+  try {
+    const response = await gradeAnswers({
+      topic: currentTopic.value,
+      questions: currentQuestions.value,
+      user_answers: currentAnswers.value
+    })
+
+    if (response.success) {
+      gradeResults.value = response.results
+      currentScore.value = response.score
+      currentCorrectCount.value = response.correct_count
+      weakPoints.value = response.weak_points || []
+      showGradeResults.value = true
+
+      // 保存结果
+      if (!isReinforcementMode.value) {
+        initialQuizResults.value = {
+          score: response.score,
+          correct_count: response.correct_count,
+          total_count: response.total_count,
+          weak_points: response.weak_points || []
+        }
+        currentPhase.value = 'graded'
+      } else {
+        reinforcementGradeResults.value = {
+          score: response.score,
+          correct_count: response.correct_count,
+          total_count: response.total_count
+        }
+      }
+
+      ElMessage.success('批改完成')
+    } else {
+      ElMessage.error('批改失败')
+    }
+  } catch (error) {
+    console.error('批改请求失败:', error)
+    ElMessage.error('批改失败: ' + (error.message || '未知错误'))
+  } finally {
+    gradingLoading.value = false
+  }
+}
+
+// 获取巩固题目
+const getReinforcementQuestions = async () => {
+  reinforcementLoading.value = true
+
+  try {
+    // 获取错题
+    const wrongQuestions = gradeResults.value
+      .filter(r => !r.is_correct)
+      .map((r) => ({
+        ...originalQuestions.value[r.question_index],
+        knowledge_point: r.knowledge_point
+      }))
+
+    const response = await recommendSimilarQuestions({
+      topic: currentTopic.value,
+      wrong_questions: wrongQuestions,
+      difficulty: difficulty.value,
+      count: 2
+    })
+
+    if (response.success && response.reinforcement_questions.length > 0) {
+      reinforcementQuestions.value = response.reinforcement_questions
+      currentAnswers.value = new Array(reinforcementQuestions.value.length).fill('')
+      isReinforcementMode.value = true
+      showGradeResults.value = false
+      gradeResults.value = []
+      currentPhase.value = 'reinforcement'
+
+      ElMessage.success(`已生成 ${reinforcementQuestions.value.length} 道巩固题目`)
+    } else {
+      ElMessage.warning('暂无巩固题目')
+    }
+  } catch (error) {
+    console.error('获取巩固题目失败:', error)
+    ElMessage.error('获取巩固题目失败: ' + (error.message || '未知错误'))
+  } finally {
+    reinforcementLoading.value = false
+  }
+}
+
+// 生成教学总结
+const generateSummary = async () => {
+  summaryLoading.value = true
+  executionInfo.value.agents_used.push('TutorAgent')
+
+  try {
+    const response = await generateTutorSummary({
+      topic: currentTopic.value,
+      knowledge_content: leftPanel.value.content,
+      quiz_results: initialQuizResults.value || {
+        score: currentScore.value,
+        correct_count: currentCorrectCount.value,
+        total_count: currentQuestions.value.length,
+        weak_points: weakPoints.value
+      },
+      reinforcement_results: reinforcementGradeResults.value
+    })
+
+    if (response.success) {
+      teachingSummary.value = response.teaching_summary
+      learningSuggestions.value = response.learning_suggestions || []
+      masteryLevel.value = response.mastery_level || ''
+      currentPhase.value = 'summary'
+
+      ElMessage.success('教学总结生成完成')
+    } else {
+      ElMessage.error('生成总结失败')
+    }
+  } catch (error) {
+    console.error('生成总结失败:', error)
+    ElMessage.error('生成总结失败: ' + (error.message || '未知错误'))
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+// 重置所有结果
 const resetResults = () => {
   leftPanel.value = { type: 'knowledge', content: '', sources: [], confidence: 0, error: null }
   rightPanel.value = { type: 'quiz', questions: [], difficulty_distribution: {}, error: null }
-  teachingText.value = ''
-  userAnswers.value = []
-  showAnswers.value = false
-  quizScore.value = 0
-  correctCount.value = 0
+  originalQuestions.value = []
+  reinforcementQuestions.value = []
+  currentAnswers.value = []
+  isReinforcementMode.value = false
+  showGradeResults.value = false
+  gradeResults.value = []
+  currentScore.value = 0
+  currentCorrectCount.value = 0
+  weakPoints.value = []
+  initialQuizResults.value = null
+  reinforcementGradeResults.value = null
+  teachingSummary.value = ''
+  learningSuggestions.value = []
+  masteryLevel.value = ''
   executionInfo.value = { agents_used: [], execution_time_ms: 0 }
+  knowledgeLoading.value = false
+  quizLoading.value = false
 }
 
+// 完全重新开始
+const resetAll = () => {
+  resetResults()
+  currentPhase.value = 'input'
+  currentTopic.value = ''
+}
+
+// 辅助方法
 const getAgentTagType = (agent) => {
   if (loading.value && isAgentRunning(agent)) return 'warning'
   if (executionInfo.value.agents_used.includes(agent)) return 'success'
@@ -428,7 +755,6 @@ const getAgentTagType = (agent) => {
 }
 
 const isAgentRunning = (agent) => {
-  // 简单的运行状态判断
   const order = ['KnowledgeAgent', 'QuizAgent', 'TutorAgent']
   const currentIndex = executionInfo.value.agents_used.length
   return order.indexOf(agent) === currentIndex
@@ -444,23 +770,10 @@ const getDifficultyText = (diff) => {
   return texts[diff] || diff
 }
 
-const submitAnswers = () => {
-  let correct = 0
-  rightPanel.value.questions.forEach((q, i) => {
-    if (userAnswers.value[i] === q.answer) {
-      correct++
-    }
-  })
-  correctCount.value = correct
-  quizScore.value = Math.round((correct / rightPanel.value.questions.length) * 100)
-  showAnswers.value = true
-}
-
-const resetQuiz = () => {
-  userAnswers.value = new Array(rightPanel.value.questions.length).fill(null)
-  showAnswers.value = false
-  quizScore.value = 0
-  correctCount.value = 0
+const getMasteryTagType = (level) => {
+  if (level.includes('优秀')) return 'success'
+  if (level.includes('良好') || level.includes('进步')) return 'warning'
+  return 'danger'
 }
 
 const showSystemStatus = async () => {
@@ -520,6 +833,14 @@ onMounted(() => {
   margin: 8px 0 0 0;
   color: #909399;
   font-size: 14px;
+}
+
+/* 进度步骤条 */
+.progress-steps {
+  margin-bottom: 24px;
+  padding: 16px;
+  background: #f5f7fa;
+  border-radius: 8px;
 }
 
 /* 输入区域 */
@@ -714,6 +1035,18 @@ onMounted(() => {
   padding: 16px;
   background: #f9fafb;
   border-radius: 8px;
+  border-left: 4px solid #dcdfe6;
+  transition: all 0.3s;
+}
+
+.question-item.correct-question {
+  border-left-color: #67c23a;
+  background: #f0f9eb;
+}
+
+.question-item.wrong-question {
+  border-left-color: #f56c6c;
+  background: #fef0f0;
 }
 
 .question-header {
@@ -726,6 +1059,11 @@ onMounted(() => {
 .question-number {
   font-weight: 600;
   color: #303133;
+}
+
+.question-tags {
+  display: flex;
+  gap: 8px;
 }
 
 .question-text {
@@ -748,6 +1086,17 @@ onMounted(() => {
   background: #fff;
   border-radius: 6px;
   margin-right: 0 !important;
+  transition: all 0.3s;
+}
+
+.choice-item.correct-choice {
+  background: #e1f3d8;
+  border: 1px solid #67c23a;
+}
+
+.choice-item.wrong-choice {
+  background: #fde2e2;
+  border: 1px solid #f56c6c;
 }
 
 .correct-icon {
@@ -760,28 +1109,89 @@ onMounted(() => {
   margin-left: 8px;
 }
 
-.explanation-collapse {
-  margin-top: 12px;
+/* 解析区域 */
+.explanation-section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed #dcdfe6;
+}
+
+.grade-alert {
+  margin-bottom: 12px;
 }
 
 .explanation-content {
+  background: #fff;
+  padding: 12px;
+  border-radius: 6px;
+}
+
+.explanation-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #606266;
+  margin-bottom: 8px;
+}
+
+.explanation-text {
   color: #606266;
   line-height: 1.6;
 }
 
-.quiz-actions {
-  margin-top: 20px;
-  text-align: center;
+.knowledge-point-tag {
+  margin-top: 8px;
 }
 
-.quiz-result {
+/* 操作按钮区域 */
+.quiz-actions {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid #ebeef5;
+}
+
+.submit-section {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 16px;
 }
 
-/* 教学整合区域 */
+.answer-progress {
+  color: #909399;
+  font-size: 14px;
+}
+
+.graded-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.score-display {
+  width: 100%;
+}
+
+.score-display :deep(.el-result) {
+  padding: 16px 0;
+}
+
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.reinforcement-option {
+  width: 100%;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+/* 教学总结区域 */
 .tutor-section {
   margin-bottom: 24px;
 }
@@ -804,6 +1214,22 @@ onMounted(() => {
 
 .tutor-content :deep(p) {
   margin-bottom: 12px;
+}
+
+/* 学习建议 */
+.suggestions-section {
+  margin-top: 20px;
+}
+
+.suggestions-list {
+  padding-left: 20px;
+  margin: 0;
+}
+
+.suggestions-list li {
+  color: #606266;
+  line-height: 1.8;
+  margin-bottom: 8px;
 }
 
 /* 系统状态对话框 */

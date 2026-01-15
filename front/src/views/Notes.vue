@@ -28,6 +28,11 @@
                 </el-tag>
                 <span class="note-time">{{ formatDate(note.update_time) }}</span>
               </div>
+              <div v-if="note.ai_tags && note.ai_tags.length" class="note-ai-tags">
+                <el-tag v-for="tag in note.ai_tags.slice(0, 3)" :key="tag.name" size="small" type="info" effect="plain">
+                  {{ tag.name }}
+                </el-tag>
+              </div>
             </div>
 
             <el-empty v-if="notes.length === 0" description="暂无笔记，点击新建开始记录" />
@@ -69,11 +74,160 @@
               <el-input
                 v-model="selectedNote.content"
                 type="textarea"
-                :rows="15"
+                :rows="12"
                 placeholder="开始记录你的学习笔记..."
               />
             </el-form-item>
           </el-form>
+
+          <!-- AI增强功能区 -->
+          <el-divider content-position="left">AI 智能助手</el-divider>
+          <div class="ai-features">
+            <el-space wrap>
+              <el-dropdown @command="handleSummarize">
+                <el-button type="success" :loading="aiLoading.summarize">
+                  📋 AI摘要 <el-icon class="el-icon--right"><arrow-down /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="brief">简短摘要 (50字)</el-dropdown-item>
+                    <el-dropdown-item command="standard">标准摘要 (200字)</el-dropdown-item>
+                    <el-dropdown-item command="detailed">详细摘要 (500字)</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+
+              <el-dropdown @command="handleOptimize">
+                <el-button type="warning" :loading="aiLoading.optimize">
+                  ✨ AI优化 <el-icon class="el-icon--right"><arrow-down /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="clarity">清晰度优化</el-dropdown-item>
+                    <el-dropdown-item command="completeness">完整性补充</el-dropdown-item>
+                    <el-dropdown-item command="style">风格调整</el-dropdown-item>
+                    <el-dropdown-item command="structure">结构重组</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+
+              <el-button type="info" @click="handleGenerateTags" :loading="aiLoading.tags">
+                🏷️ AI标签
+              </el-button>
+
+              <el-button type="primary" @click="handleGenerateMindmap" :loading="aiLoading.mindmap">
+                🧠 思维导图
+              </el-button>
+            </el-space>
+          </div>
+
+          <!-- AI摘要结果展示 -->
+          <el-card v-if="summaryResult" class="ai-result-card" shadow="hover">
+            <template #header>
+              <div class="ai-result-header">
+                <span>📋 AI摘要</span>
+                <el-button size="small" text @click="summaryResult = null">关闭</el-button>
+              </div>
+            </template>
+            <div class="summary-content">{{ summaryResult.summary }}</div>
+            <div v-if="summaryResult.key_points && summaryResult.key_points.length" class="key-points">
+              <strong>关键点：</strong>
+              <ul>
+                <li v-for="(point, idx) in summaryResult.key_points" :key="idx">{{ point }}</li>
+              </ul>
+            </div>
+            <div v-if="summaryResult.keywords && summaryResult.keywords.length" class="keywords">
+              <strong>关键词：</strong>
+              <el-tag v-for="kw in summaryResult.keywords" :key="kw" size="small" style="margin-right: 5px;">{{ kw }}</el-tag>
+            </div>
+            <div v-if="summaryResult.reading_time" class="reading-time">
+              预计阅读时间：{{ summaryResult.reading_time }}
+            </div>
+          </el-card>
+
+          <!-- AI优化结果展示 -->
+          <el-card v-if="optimizeResult" class="ai-result-card" shadow="hover">
+            <template #header>
+              <div class="ai-result-header">
+                <span>✨ AI优化结果</span>
+                <el-space>
+                  <el-button size="small" type="primary" @click="applyOptimized">应用优化</el-button>
+                  <el-button size="small" text @click="optimizeResult = null">关闭</el-button>
+                </el-space>
+              </div>
+            </template>
+            <el-tabs>
+              <el-tab-pane label="优化后内容">
+                <div class="optimized-content">{{ optimizeResult.optimized }}</div>
+              </el-tab-pane>
+              <el-tab-pane label="修改记录" v-if="optimizeResult.changes && optimizeResult.changes.length">
+                <div v-for="(change, idx) in optimizeResult.changes" :key="idx" class="change-item">
+                  <el-tag :type="getChangeTypeColor(change.type)" size="small">{{ change.type }}</el-tag>
+                  <span>{{ change.content }}</span>
+                </div>
+              </el-tab-pane>
+              <el-tab-pane label="建议" v-if="optimizeResult.suggestions && optimizeResult.suggestions.length">
+                <ul>
+                  <li v-for="(sug, idx) in optimizeResult.suggestions" :key="idx">{{ sug }}</li>
+                </ul>
+              </el-tab-pane>
+            </el-tabs>
+          </el-card>
+
+          <!-- AI标签结果展示 -->
+          <el-card v-if="tagsResult" class="ai-result-card" shadow="hover">
+            <template #header>
+              <div class="ai-result-header">
+                <span>🏷️ AI生成标签</span>
+                <el-space>
+                  <el-button size="small" type="primary" @click="applyTags">应用标签</el-button>
+                  <el-button size="small" text @click="tagsResult = null">关闭</el-button>
+                </el-space>
+              </div>
+            </template>
+            <div class="tags-list">
+              <el-tag
+                v-for="tag in tagsResult.tags"
+                :key="tag.name"
+                :type="getTagTypeColor(tag.type)"
+                effect="plain"
+                style="margin: 5px;"
+              >
+                {{ tag.name }}
+                <span class="tag-confidence">({{ Math.round(tag.confidence * 100) }}%)</span>
+              </el-tag>
+            </div>
+            <div v-if="tagsResult.knowledge_points && tagsResult.knowledge_points.length" class="knowledge-points">
+              <strong>知识点：</strong>
+              <span v-for="(kp, idx) in tagsResult.knowledge_points" :key="idx">
+                {{ kp }}{{ idx < tagsResult.knowledge_points.length - 1 ? '、' : '' }}
+              </span>
+            </div>
+          </el-card>
+
+          <!-- 思维导图结果展示 -->
+          <el-card v-if="mindmapResult" class="ai-result-card mindmap-card" shadow="hover">
+            <template #header>
+              <div class="ai-result-header">
+                <span>🧠 思维导图</span>
+                <el-button size="small" text @click="mindmapResult = null">关闭</el-button>
+              </div>
+            </template>
+            <div class="mindmap-container">
+              <div class="mindmap-tree">
+                <div v-for="node in mindmapResult.map_data.nodes" :key="node.id"
+                     class="mindmap-node"
+                     :style="{ marginLeft: (node.level || 0) * 30 + 'px' }">
+                  <el-tag :type="node.level === 0 ? 'danger' : node.level === 1 ? 'warning' : 'info'">
+                    {{ node.label }}
+                  </el-tag>
+                </div>
+              </div>
+              <div v-if="mindmapResult.summary" class="mindmap-summary">
+                <strong>说明：</strong>{{ mindmapResult.summary }}
+              </div>
+            </div>
+          </el-card>
         </el-card>
 
         <el-card v-else class="empty-state">
@@ -89,7 +243,11 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getNotes, createNote, updateNote, deleteNote as deleteNoteAPI, getCourses } from '../api'
+import { ArrowDown } from '@element-plus/icons-vue'
+import {
+  getNotes, createNote, updateNote, deleteNote as deleteNoteAPI, getCourses,
+  summarizeNote, optimizeNote, generateNoteTags, generateNoteMindmap, applyOptimizedContent
+} from '../api'
 
 const notes = ref([])
 const selectedNote = ref(null)
@@ -97,6 +255,20 @@ const courses = ref([])
 const searchKeyword = ref('')
 const loading = ref(false)
 const saving = ref(false)
+
+// AI功能状态
+const aiLoading = ref({
+  summarize: false,
+  optimize: false,
+  tags: false,
+  mindmap: false
+})
+
+// AI结果
+const summaryResult = ref(null)
+const optimizeResult = ref(null)
+const tagsResult = ref(null)
+const mindmapResult = ref(null)
 
 const filteredNotes = computed(() => {
   if (!searchKeyword.value) return notes.value
@@ -134,6 +306,11 @@ const loadCourses = async () => {
 
 const selectNote = (note) => {
   selectedNote.value = { ...note }
+  // 清空AI结果
+  summaryResult.value = null
+  optimizeResult.value = null
+  tagsResult.value = null
+  mindmapResult.value = null
 }
 
 const createNewNote = () => {
@@ -146,6 +323,11 @@ const createNewNote = () => {
     tags: '',
     is_public: false
   }
+  // 清空AI结果
+  summaryResult.value = null
+  optimizeResult.value = null
+  tagsResult.value = null
+  mindmapResult.value = null
 }
 
 const saveNote = async () => {
@@ -186,6 +368,105 @@ const deleteNote = async () => {
   }
 }
 
+// AI功能处理
+const handleSummarize = async (level) => {
+  if (!selectedNote.value?.id) {
+    ElMessage.warning('请先保存笔记')
+    return
+  }
+  try {
+    aiLoading.value.summarize = true
+    summaryResult.value = await summarizeNote(selectedNote.value.id, {
+      summary_level: level,
+      format: 'bullet'
+    })
+    ElMessage.success('摘要生成成功')
+  } catch (error) {
+    ElMessage.error('生成摘要失败')
+  } finally {
+    aiLoading.value.summarize = false
+  }
+}
+
+const handleOptimize = async (type) => {
+  if (!selectedNote.value?.id) {
+    ElMessage.warning('请先保存笔记')
+    return
+  }
+  try {
+    aiLoading.value.optimize = true
+    optimizeResult.value = await optimizeNote(selectedNote.value.id, {
+      optimize_type: type,
+      target_style: 'academic',
+      keep_original: true
+    })
+    ElMessage.success('优化完成')
+  } catch (error) {
+    ElMessage.error('优化失败')
+  } finally {
+    aiLoading.value.optimize = false
+  }
+}
+
+const handleGenerateTags = async () => {
+  if (!selectedNote.value?.id) {
+    ElMessage.warning('请先保存笔记')
+    return
+  }
+  try {
+    aiLoading.value.tags = true
+    tagsResult.value = await generateNoteTags(selectedNote.value.id, {
+      tag_count: 5,
+      tag_type: 'auto'
+    })
+    ElMessage.success('标签生成成功')
+  } catch (error) {
+    ElMessage.error('生成标签失败')
+  } finally {
+    aiLoading.value.tags = false
+  }
+}
+
+const handleGenerateMindmap = async () => {
+  if (!selectedNote.value?.id) {
+    ElMessage.warning('请先保存笔记')
+    return
+  }
+  try {
+    aiLoading.value.mindmap = true
+    mindmapResult.value = await generateNoteMindmap(selectedNote.value.id, {
+      map_type: 'hierarchy',
+      max_depth: 3
+    })
+    ElMessage.success('思维导图生成成功')
+  } catch (error) {
+    ElMessage.error('生成思维导图失败')
+  } finally {
+    aiLoading.value.mindmap = false
+  }
+}
+
+const applyOptimized = async () => {
+  if (!optimizeResult.value?.optimized) return
+  try {
+    await applyOptimizedContent(selectedNote.value.id)
+    selectedNote.value.content = optimizeResult.value.optimized
+    optimizeResult.value = null
+    ElMessage.success('已应用优化内容')
+    await loadNotes()
+  } catch (error) {
+    ElMessage.error('应用失败')
+  }
+}
+
+const applyTags = () => {
+  if (!tagsResult.value?.tags) return
+  const tagNames = tagsResult.value.tags.map(t => t.name).join(',')
+  selectedNote.value.tags = tagNames
+  tagsResult.value = null
+  ElMessage.success('已应用标签')
+}
+
 const formatDate = (dateStr) => {
   const date = new Date(dateStr)
   const now = new Date()
@@ -205,6 +486,16 @@ const getNoteTypeText = (type) => {
 const getNoteTypeColor = (type) => {
   const map = { text: '', mindmap: 'success', summary: 'warning', question: 'danger' }
   return map[type] || ''
+}
+
+const getChangeTypeColor = (type) => {
+  const map = { '补充': 'success', '优化': 'warning', '修正': 'danger' }
+  return map[type] || 'info'
+}
+
+const getTagTypeColor = (type) => {
+  const map = { knowledge: 'primary', concept: 'success', difficulty: 'warning' }
+  return map[type] || 'info'
 }
 </script>
 
@@ -256,10 +547,93 @@ const getNoteTypeColor = (type) => {
   color: #909399;
 }
 
+.note-ai-tags {
+  margin-top: 5px;
+}
+
 .empty-state {
   min-height: 500px;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.ai-features {
+  margin: 15px 0;
+}
+
+.ai-result-card {
+  margin-top: 15px;
+}
+
+.ai-result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.summary-content {
+  line-height: 1.8;
+  margin-bottom: 15px;
+}
+
+.key-points ul {
+  margin: 10px 0;
+  padding-left: 20px;
+}
+
+.keywords {
+  margin: 10px 0;
+}
+
+.reading-time {
+  color: #909399;
+  font-size: 12px;
+  margin-top: 10px;
+}
+
+.optimized-content {
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+.change-item {
+  margin: 10px 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tags-list {
+  margin-bottom: 15px;
+}
+
+.tag-confidence {
+  font-size: 10px;
+  color: #909399;
+}
+
+.knowledge-points {
+  margin-top: 10px;
+  color: #606266;
+}
+
+.mindmap-container {
+  padding: 10px;
+}
+
+.mindmap-tree {
+  margin-bottom: 15px;
+}
+
+.mindmap-node {
+  margin: 8px 0;
+}
+
+.mindmap-summary {
+  color: #606266;
+  font-size: 14px;
+  border-top: 1px solid #eee;
+  padding-top: 10px;
 }
 </style>
