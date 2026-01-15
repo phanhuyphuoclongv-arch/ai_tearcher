@@ -775,21 +775,34 @@ class ParallelTutorService:
 请生成教学总结，包括：
 1. 对学生本次学习的整体评价
 2. 针对薄弱知识点的重点讲解和建议
-3. 后续学习建议（3-5条具体建议）
 
-注意：
+总结结构（严格遵守）：
+- 第一部分：整体评价（2-3段）
+- 第二部分：薄弱知识点讲解和建议（2-3段）
+- 最后一行：书信格式的签名落款，右对齐显示"你的AI教师 2026年1月15日"（使用多个空格实现右对齐效果）
+
+【重要】签名落款后的内容限制：
+- 签名落款必须是总结的最后一行
+- 签名落款后绝对不能有任何内容
+- 不要在签名后添加"学习建议"板块
+- 不要在签名后添加任何列表、总结或说明
+- 签名后直接结束，不要有任何文字
+
+格式要求：
 - 如果涉及数学公式，请用纯文本描述（如：x的平方写作x^2，求和写作sum），不要使用$符号或LaTeX格式
 - 不要使用*符号（不要用**加粗**或*斜体*），直接用普通文本
 - 不要生成任务清单、打卡表或每日计划表（如"第1天：..."、"[ ] 任务"等格式）
-- 不要在结尾添加签名落款（如"你的AI教师 日期"）
-- 不要在总结后面再单独列出"学习建议"板块，建议已包含在上面的内容中
 - 可以适当使用emoji增加趣味性
+
 请用鼓励性的语气，帮助学生建立信心。"""
 
             response, _ = await self.ai_service.chat_async(
                 question=prompt,
                 system_prompt="你是一位经验丰富、善于鼓励学生的AI教师。"
             )
+
+            # 清理签名后的内容
+            response = self._clean_signature_content(response)
 
             # 提取学习建议
             suggestions = self._extract_suggestions(response)
@@ -833,6 +846,20 @@ class ParallelTutorService:
                 return "及格 - 需要巩固"
             else:
                 return "需加强 - 建议重点复习"
+
+    def _clean_signature_content(self, text: str) -> str:
+        """清理签名后的内容"""
+        lines = text.split('\n')
+        result_lines = []
+
+        for i, line in enumerate(lines):
+            result_lines.append(line)
+            # 检测签名行（包含"你的AI教师"和日期）
+            if '你的AI教师' in line and ('2026' in line or '202' in line):
+                # 找到签名行，截断后面的所有内容
+                break
+
+        return '\n'.join(result_lines)
 
     def _extract_suggestions(self, summary: str) -> List[str]:
         """从总结中提取学习建议"""

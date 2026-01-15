@@ -721,8 +721,29 @@ onMounted(async () => {
     console.error('获取课程失败:', e)
   }
   loadHistory()
-  codeContent.value = placeholders[editFormat.value]
-  handleCodeChange()
+
+  // 检查是否有从笔记页面传来的思维导图数据
+  const mindmapFromNote = localStorage.getItem('mindmap_from_note')
+  if (mindmapFromNote) {
+    try {
+      const { data, format, noteTitle } = JSON.parse(mindmapFromNote)
+      editFormat.value = format || 'json'
+      codeContent.value = format === 'json'
+        ? JSON.stringify(data, null, 2)
+        : treeToMarkdown(data)
+      handleCodeChange()
+      ElMessage.success(`已加载笔记"${noteTitle}"的思维导图`)
+      // 清除localStorage中的数据
+      localStorage.removeItem('mindmap_from_note')
+    } catch (e) {
+      console.error('加载笔记思维导图失败:', e)
+      codeContent.value = placeholders[editFormat.value]
+      handleCodeChange()
+    }
+  } else {
+    codeContent.value = placeholders[editFormat.value]
+    handleCodeChange()
+  }
 })
 
 onUnmounted(() => {

@@ -194,9 +194,10 @@
         </el-form-item>
         <el-form-item label="笔记类型">
           <el-select v-model="noteForm.note_type" placeholder="选择类型">
-            <el-option label="学习笔记" value="study_note" />
-            <el-option label="错题整理" value="wrong_answer_review" />
-            <el-option label="思考总结" value="thinking_summary" />
+            <el-option label="文本笔记" value="text" />
+            <el-option label="思维导图" value="mindmap" />
+            <el-option label="总结摘要" value="summary" />
+            <el-option label="问题记录" value="question" />
           </el-select>
         </el-form-item>
         <el-form-item label="关联题目" v-if="currentQuestion">
@@ -240,7 +241,7 @@ const savingNote = ref(false)
 const noteForm = ref({
   title: '',
   content: '',
-  note_type: 'study_note'
+  note_type: 'text'  // 使用数据库定义的枚举值
 })
 
 const currentQuestion = computed(() => questions.value[currentQuestionIndex.value])
@@ -421,7 +422,7 @@ const saveNote = async () => {
     noteForm.value = {
       title: '',
       content: '',
-      note_type: 'study_note'
+      note_type: 'text'  // 使用数据库定义的枚举值
     }
   } catch (error) {
     console.error('创建笔记失败:', error)

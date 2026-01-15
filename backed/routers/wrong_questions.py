@@ -27,37 +27,45 @@ async def add_wrong_question(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """添加错题到错题本"""
-    # 检查题目是否存在
-    question = db.query(QuestionBank).filter(QuestionBank.id == wrong_data.question_id).first()
-    if not question:
-        raise HTTPException(status_code=404, detail="题目不存在")
+    """添加错题到错题本（支持数据库题目和动态生成题目）"""
+    # 如果有question_id，检查题目是否存在
+    if wrong_data.question_id:
+        question = db.query(QuestionBank).filter(QuestionBank.id == wrong_data.question_id).first()
+        if not question:
+            raise HTTPException(status_code=404, detail="题目不存在")
 
-    # 查找是否已存在
-    existing = db.query(WrongQuestionBook).filter(
-        WrongQuestionBook.user_id == current_user.id,
-        WrongQuestionBook.question_id == wrong_data.question_id
-    ).first()
+        # 查找是否已存在
+        existing = db.query(WrongQuestionBook).filter(
+            WrongQuestionBook.user_id == current_user.id,
+            WrongQuestionBook.question_id == wrong_data.question_id
+        ).first()
 
-    if existing:
-        # 更新错误次数
-        existing.wrong_count += 1
-        existing.last_practice_time = datetime.now()
-        if wrong_data.note:
-            existing.note = wrong_data.note
-        db.commit()
-        db.refresh(existing)
-        return existing
+        if existing:
+            # 更新错误次数
+            existing.wrong_count += 1
+            existing.last_practice_time = datetime.now()
+            if wrong_data.note:
+                existing.note = wrong_data.note
+            db.commit()
+            db.refresh(existing)
+            return existing
     else:
-        # 创建新错题记录
-        new_wrong = WrongQuestionBook(
-            user_id=current_user.id,
-            **wrong_data.dict()
-        )
-        db.add(new_wrong)
-        db.commit()
-        db.refresh(new_wrong)
-        return new_wrong
+        # 动态生成的题目，检查是否必需字段都存在
+        if not wrong_data.question_text:
+            raise HTTPException(status_code=400, detail="动态题目必须提供question_text")
+
+        # 对于动态题目，不检查重复（因为没有唯一标识）
+        existing = None
+
+    # 创建新错题记录
+    new_wrong = WrongQuestionBook(
+        user_id=current_user.id,
+        **wrong_data.dict()
+    )
+    db.add(new_wrong)
+    db.commit()
+    db.refresh(new_wrong)
+    return new_wrong
 
 
 @router.get("/", response_model=List[WrongQuestionBookResponse], summary="获取错题列表")
@@ -68,7 +76,7 @@ async def get_wrong_questions(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """获取错题列表"""
+    """获取错题列表（支持数据库题目和动态生成题目）"""
     query = db.query(WrongQuestionBook).filter(
         WrongQuestionBook.user_id == current_user.id
     )
@@ -76,11 +84,14 @@ async def get_wrong_questions(
     if is_mastered is not None:
         query = query.filter(WrongQuestionBook.is_mastered == is_mastered)
 
-    # 关联题目表获取详细信息
-    query = query.join(QuestionBank, WrongQuestionBook.question_id == QuestionBank.id)
-
     if course_id:
-        query = query.filter(QuestionBank.course_id == course_id)
+        # 支持动态题目的course_id过滤
+        query = query.filter(
+            (WrongQuestionBook.course_id == course_id) |
+            (WrongQuestionBook.question_id.in_(
+                db.query(QuestionBank.id).filter(QuestionBank.course_id == course_id)
+            ))
+        )
 
     wrong_questions = query.order_by(
         WrongQuestionBook.is_mastered.asc(),
@@ -91,14 +102,25 @@ async def get_wrong_questions(
     # 添加题目详细信息
     result = []
     for wq in wrong_questions:
-        question = db.query(QuestionBank).filter(QuestionBank.id == wq.question_id).first()
-        result.append({
-            **WrongQuestionBookResponse.from_orm(wq).dict(),
-            "question_text": question.question if question else None,
-            "question_type": question.question_type if question else None,
-            "correct_answer": question.answer if question else None,
-            "explanation": question.explanation if question else None
-        })
+        if wq.question_id:
+            # 数据库题目，从QuestionBank获取信息
+            question = db.query(QuestionBank).filter(QuestionBank.id == wq.question_id).first()
+            result.append({
+                **WrongQuestionBookResponse.from_orm(wq).dict(),
+                "question_text": question.question if question else None,
+                "question_type": question.question_type if question else None,
+                "correct_answer": question.answer if question else None,
+                "explanation": question.explanation if question else None
+            })
+        else:
+            # 动态生成的题目，使用存储的字段
+            result.append({
+                **WrongQuestionBookResponse.from_orm(wq).dict(),
+                "question_text": wq.question_text,
+                "question_type": wq.question_type,
+                "correct_answer": wq.correct_answer,
+                "explanation": wq.explanation
+            })
 
     return result
 
@@ -148,14 +170,25 @@ async def update_wrong_question(
     db.refresh(wrong)
 
     # 添加题目详细信息
-    question = db.query(QuestionBank).filter(QuestionBank.id == wrong.question_id).first()
-    return {
-        **WrongQuestionBookResponse.from_orm(wrong).dict(),
-        "question_text": question.question if question else None,
-        "question_type": question.question_type if question else None,
-        "correct_answer": question.answer if question else None,
-        "explanation": question.explanation if question else None
-    }
+    if wrong.question_id:
+        # 数据库题目
+        question = db.query(QuestionBank).filter(QuestionBank.id == wrong.question_id).first()
+        return {
+            **WrongQuestionBookResponse.from_orm(wrong).dict(),
+            "question_text": question.question if question else None,
+            "question_type": question.question_type if question else None,
+            "correct_answer": question.answer if question else None,
+            "explanation": question.explanation if question else None
+        }
+    else:
+        # 动态题目
+        return {
+            **WrongQuestionBookResponse.from_orm(wrong).dict(),
+            "question_text": wrong.question_text,
+            "question_type": wrong.question_type,
+            "correct_answer": wrong.correct_answer,
+            "explanation": wrong.explanation
+        }
 
 
 @router.delete("/{wrong_id}", summary="删除错题")
@@ -186,7 +219,7 @@ async def practice_wrong_question(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """练习错题并自动判分"""
+    """练习错题并自动判分（支持数据库题目和动态生成题目）"""
     # 获取错题记录
     wrong = db.query(WrongQuestionBook).filter(
         WrongQuestionBook.id == wrong_id,
@@ -197,13 +230,23 @@ async def practice_wrong_question(
         raise HTTPException(status_code=404, detail="错题记录不存在")
 
     # 获取题目信息
-    question = db.query(QuestionBank).filter(QuestionBank.id == wrong.question_id).first()
-    if not question:
-        raise HTTPException(status_code=404, detail="题目不存在")
+    if wrong.question_id:
+        # 数据库题目
+        question = db.query(QuestionBank).filter(QuestionBank.id == wrong.question_id).first()
+        if not question:
+            raise HTTPException(status_code=404, detail="题目不存在")
+        correct_answer = question.answer
+        explanation = question.explanation
+        score = question.score
+    else:
+        # 动态生成的题目
+        correct_answer = wrong.correct_answer
+        explanation = wrong.explanation
+        score = 10  # 默认分数
 
     # 判断答案
     user_answer_clean = user_answer.strip().lower()
-    correct_answer_clean = question.answer.strip().lower()
+    correct_answer_clean = correct_answer.strip().lower()
 
     # 支持提取首字母（如 "A. xxx" -> "A"）
     if len(user_answer_clean) > 0 and user_answer_clean[0].isalpha():
@@ -219,21 +262,22 @@ async def practice_wrong_question(
     wrong.last_practice_time = datetime.now()
     db.commit()
 
-    # 创建练习记录
-    practice = PracticeRecord(
-        user_id=current_user.id,
-        question_id=question.id,
-        user_answer=user_answer,
-        is_correct=1 if is_correct else 0,
-        score=question.score if is_correct else 0
-    )
-    db.add(practice)
-    db.commit()
+    # 创建练习记录（仅对数据库题目）
+    if wrong.question_id:
+        practice = PracticeRecord(
+            user_id=current_user.id,
+            question_id=wrong.question_id,
+            user_answer=user_answer,
+            is_correct=1 if is_correct else 0,
+            score=score if is_correct else 0
+        )
+        db.add(practice)
+        db.commit()
 
     return {
         "is_correct": is_correct,
-        "correct_answer": question.answer,
-        "explanation": question.explanation,
+        "correct_answer": correct_answer,
+        "explanation": explanation,
         "is_mastered": wrong.is_mastered
     }
 

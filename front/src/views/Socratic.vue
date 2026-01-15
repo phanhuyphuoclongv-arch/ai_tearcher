@@ -1,5 +1,17 @@
 <template>
   <div class="socratic-container">
+    <!-- 快捷操作按钮 -->
+    <div class="quick-actions">
+      <el-button @click="$router.push('/notes')" type="success" plain size="small">
+        <el-icon><Edit /></el-icon>
+        学习笔记
+      </el-button>
+      <el-button @click="$router.push('/wrong-questions')" type="warning" plain size="small">
+        <el-icon><DocumentCopy /></el-icon>
+        错题本
+      </el-button>
+    </div>
+
     <!-- 左侧介绍 -->
     <div class="sidebar">
       <div class="intro-section">
@@ -408,6 +420,16 @@ const getMessageTypeLabel = (type) => {
   display: flex;
   height: calc(100vh - 60px);
   background: #f5f7fa;
+  position: relative;
+}
+
+.quick-actions {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 100;
+  display: flex;
+  gap: 8px;
 }
 
 .sidebar {

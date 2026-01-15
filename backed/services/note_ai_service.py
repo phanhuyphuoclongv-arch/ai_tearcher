@@ -229,10 +229,14 @@ class NoteAIService:
         try:
             response, _ = self.ai_service.chat(prompt)
             response = normalize_llm_output(response)
-            result = json.loads(self._clean_json(response))
+            logger.info(f"AI原始响应: {response[:500]}")  # 记录前500字符
+            cleaned = self._clean_json(response)
+            logger.info(f"清理后JSON: {cleaned[:500]}")
+            result = json.loads(cleaned)
+            logger.info(f"解析结果: {result}")
             return result
         except Exception as e:
-            logger.error(f"生成标签失败: {e}")
+            logger.error(f"生成标签失败: {e}", exc_info=True)
             return {
                 "tags": [],
                 "knowledge_points": [],
@@ -345,15 +349,56 @@ class NoteAIService:
             return chunk[:word_limit]
 
     def _clean_json(self, content: str) -> str:
-        """清理JSON响应"""
+        """清理JSON响应，提取第一个完整的JSON对象"""
         content = content.strip()
+
+        # 移除markdown代码块标记
         if content.startswith("```json"):
             content = content[7:]
         if content.startswith("```"):
             content = content[3:]
         if content.endswith("```"):
             content = content[:-3]
-        return content.strip()
+
+        content = content.strip()
+
+        # 尝试找到第一个完整的JSON对象
+        # 查找第一个 { 和对应的 }
+        start_idx = content.find('{')
+        if start_idx == -1:
+            return content
+
+        # 使用栈来匹配括号，找到完整的JSON对象
+        brace_count = 0
+        in_string = False
+        escape_next = False
+
+        for i in range(start_idx, len(content)):
+            char = content[i]
+
+            if escape_next:
+                escape_next = False
+                continue
+
+            if char == '\\':
+                escape_next = True
+                continue
+
+            if char == '"' and not escape_next:
+                in_string = not in_string
+                continue
+
+            if not in_string:
+                if char == '{':
+                    brace_count += 1
+                elif char == '}':
+                    brace_count -= 1
+                    if brace_count == 0:
+                        # 找到完整的JSON对象
+                        return content[start_idx:i+1]
+
+        # 如果没有找到完整的JSON对象，返回原内容
+        return content
 
 
 def get_note_ai_service(db: Session) -> NoteAIService:
