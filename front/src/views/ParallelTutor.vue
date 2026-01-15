@@ -10,6 +10,14 @@
         <p class="page-subtitle">Knowledge Agent + Quiz Agent 并行协作，Tutor Agent 整合教学</p>
       </div>
       <div class="header-actions">
+        <el-button @click="$router.push('/notes')" type="success" plain>
+          <el-icon><Edit /></el-icon>
+          学习笔记
+        </el-button>
+        <el-button @click="$router.push('/wrong-questions')" type="warning" plain>
+          <el-icon><DocumentCopy /></el-icon>
+          错题本
+        </el-button>
         <el-button @click="showSystemStatus" type="info" plain>
           <el-icon><Monitor /></el-icon>
           系统状态
@@ -238,6 +246,18 @@
                     <div v-if="gradeResults[qIndex].knowledge_point" class="knowledge-point-tag">
                       <el-tag type="info" size="small">知识点：{{ gradeResults[qIndex].knowledge_point }}</el-tag>
                     </div>
+                    <!-- 错题操作按钮 -->
+                    <div v-if="!gradeResults[qIndex].is_correct" class="wrong-actions">
+                      <el-button
+                        type="warning"
+                        size="small"
+                        @click="addQuestionToWrongBook(qIndex)"
+                        :loading="addingToWrongBook[qIndex]"
+                      >
+                        <el-icon><Collection /></el-icon>
+                        加入错题本
+                      </el-button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -350,6 +370,42 @@
         </div>
       </div>
     </el-dialog>
+
+    <!-- 浮动笔记按钮 -->
+    <el-button
+      v-if="currentPhase !== 'input'"
+      type="success"
+      class="floating-note-btn"
+      @click="openNoteDialog"
+      circle
+      size="large"
+    >
+      <el-icon><Edit /></el-icon>
+    </el-button>
+
+    <!-- 笔记对话框 -->
+    <el-dialog v-model="noteDialogVisible" title="创建学习笔记" width="600px">
+      <el-form :model="noteForm" label-width="80px">
+        <el-form-item label="标题">
+          <el-input v-model="noteForm.title" placeholder="请输入笔记标题" />
+        </el-form-item>
+        <el-form-item label="内容">
+          <el-input v-model="noteForm.content" type="textarea" :rows="8" placeholder="记录您的学习心得..." />
+        </el-form-item>
+        <el-form-item label="笔记类型">
+          <el-select v-model="noteForm.note_type" placeholder="选择类型">
+            <el-option label="文本笔记" value="text" />
+            <el-option label="思维导图" value="mindmap" />
+            <el-option label="总结摘要" value="summary" />
+            <el-option label="问题记录" value="question" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="noteDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveNote" :loading="savingNote">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -359,7 +415,7 @@ import { ElMessage } from 'element-plus'
 import {
   Connection, Monitor, Promotion, Loading, CircleCheck, Timer,
   Reading, Document, EditPen, Check, CircleClose, RefreshRight,
-  UserFilled, Cpu, Refresh, InfoFilled
+  UserFilled, Cpu, Refresh, InfoFilled, Collection, DocumentCopy
 } from '@element-plus/icons-vue'
 import MarkdownIt from 'markdown-it'
 import {
@@ -370,7 +426,9 @@ import {
   recommendSimilarQuestions,
   generateTutorSummary,
   getKnowledgeOnly,
-  getQuizOnly
+  getQuizOnly,
+  addWrongQuestion,
+  createNote
 } from '@/api'
 
 const md = new MarkdownIt()
@@ -433,6 +491,16 @@ const quizLoading = ref(false)       // 题目面板加载状态
 const gradingLoading = ref(false)
 const reinforcementLoading = ref(false)
 const summaryLoading = ref(false)
+const addingToWrongBook = ref({})    // 加入错题本加载状态（按题目索引）
+
+// ==================== 笔记功能 ====================
+const noteDialogVisible = ref(false)
+const savingNote = ref(false)
+const noteForm = ref({
+  title: '',
+  content: '',
+  note_type: 'text'  // 使用数据库定义的枚举值
+})
 
 // ==================== 教学总结 ====================
 const teachingSummary = ref('')
@@ -792,6 +860,74 @@ const loadCourses = async () => {
     courses.value = data || []
   } catch (error) {
     console.error('加载课程列表失败:', error)
+  }
+}
+
+// 加入错题本
+const addQuestionToWrongBook = async (qIndex) => {
+  const question = currentQuestions.value[qIndex]
+  const gradeResult = gradeResults.value[qIndex]
+
+  if (!question || !gradeResult) return
+
+  try {
+    addingToWrongBook.value[qIndex] = true
+    await addWrongQuestion({
+      question_id: null, // 并行教学生成的题目没有question_id
+      user_answer: currentAnswers.value[qIndex],
+      wrong_answer: currentAnswers.value[qIndex],
+      correct_answer: gradeResult.correct_answer,
+      explanation: gradeResult.explanation,
+      course_id: selectedCourseId.value,
+      chapter_id: null,
+      question_text: question.text,
+      question_type: 'single_choice',
+      options: JSON.stringify(question.choices)
+    })
+    ElMessage.success('已加入错题本')
+  } catch (error) {
+    console.error('加入错题本失败:', error)
+    ElMessage.error(error.response?.data?.detail || '加入错题本失败')
+  } finally {
+    addingToWrongBook.value[qIndex] = false
+  }
+}
+
+// 打开笔记对话框
+const openNoteDialog = () => {
+  noteForm.value.title = `${currentTopic.value} - 学习笔记`
+  noteForm.value.content = ''
+  noteForm.value.note_type = 'text'  // 使用数据库定义的枚举值
+  noteDialogVisible.value = true
+}
+
+// 保存笔记
+const saveNote = async () => {
+  if (!noteForm.value.title || !noteForm.value.content) {
+    ElMessage.warning('请填写标题和内容')
+    return
+  }
+
+  try {
+    savingNote.value = true
+    await createNote({
+      ...noteForm.value,
+      course_id: selectedCourseId.value,
+      chapter_id: null
+    })
+    ElMessage.success('笔记创建成功')
+    noteDialogVisible.value = false
+    // 重置表单
+    noteForm.value = {
+      title: '',
+      content: '',
+      note_type: 'text'  // 使用数据库定义的枚举值
+    }
+  } catch (error) {
+    console.error('创建笔记失败:', error)
+    ElMessage.error('创建笔记失败')
+  } finally {
+    savingNote.value = false
   }
 }
 
@@ -1270,6 +1406,27 @@ onMounted(() => {
 /* 错误消息 */
 .error-message {
   margin-bottom: 16px;
+}
+
+/* 错题操作按钮 */
+.wrong-actions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e4e7ed;
+}
+
+/* 浮动笔记按钮 */
+.floating-note-btn {
+  position: fixed;
+  bottom: 80px;
+  right: 40px;
+  z-index: 1000;
+  box-shadow: 0 4px 12px rgba(82, 196, 26, 0.4);
+}
+
+.floating-note-btn:hover {
+  transform: scale(1.1);
+  box-shadow: 0 6px 16px rgba(82, 196, 26, 0.5);
 }
 
 /* 响应式 */

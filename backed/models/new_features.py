@@ -53,12 +53,20 @@ class WrongQuestionBook(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, nullable=False, index=True)
-    question_id = Column(Integer, nullable=False, index=True)
+    question_id = Column(Integer, nullable=True, index=True, comment="题目ID，动态生成的题目为NULL")
     wrong_answer = Column(Text, comment="错误答案")
     is_mastered = Column(SmallInteger, default=0, index=True, comment="是否已掌握")
     wrong_count = Column(Integer, default=1, comment="错误次数")
     last_practice_time = Column(DateTime, comment="最后练习时间")
     note = Column(Text, comment="笔记")
+    # 动态题目字段（当question_id为NULL时使用）
+    question_text = Column(Text, comment="题目内容（动态生成）")
+    question_type = Column(String(50), comment="题型（动态生成）")
+    options = Column(JSON, comment="选项（动态生成）")
+    correct_answer = Column(Text, comment="正确答案（动态生成）")
+    explanation = Column(Text, comment="解析（动态生成）")
+    course_id = Column(Integer, index=True, comment="课程ID")
+    chapter_id = Column(Integer, comment="章节ID")
     # AI增强字段
     weakness_analysis = Column(JSON, comment="薄弱点分析")
     socratic_session_id = Column(String(50), comment="苏格拉底引导会话ID")

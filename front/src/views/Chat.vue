@@ -25,6 +25,10 @@
           <el-icon><Edit /></el-icon>
           创建笔记
         </el-button>
+        <el-button @click="$router.push('/wrong-questions')" plain>
+          <el-icon><DocumentCopy /></el-icon>
+          错题本
+        </el-button>
       </div>
     </div>
     

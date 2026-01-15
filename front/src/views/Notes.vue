@@ -204,30 +204,6 @@
               </span>
             </div>
           </el-card>
-
-          <!-- 思维导图结果展示 -->
-          <el-card v-if="mindmapResult" class="ai-result-card mindmap-card" shadow="hover">
-            <template #header>
-              <div class="ai-result-header">
-                <span>🧠 思维导图</span>
-                <el-button size="small" text @click="mindmapResult = null">关闭</el-button>
-              </div>
-            </template>
-            <div class="mindmap-container">
-              <div class="mindmap-tree">
-                <div v-for="node in mindmapResult.map_data.nodes" :key="node.id"
-                     class="mindmap-node"
-                     :style="{ marginLeft: (node.level || 0) * 30 + 'px' }">
-                  <el-tag :type="node.level === 0 ? 'danger' : node.level === 1 ? 'warning' : 'info'">
-                    {{ node.label }}
-                  </el-tag>
-                </div>
-              </div>
-              <div v-if="mindmapResult.summary" class="mindmap-summary">
-                <strong>说明：</strong>{{ mindmapResult.summary }}
-              </div>
-            </div>
-          </el-card>
         </el-card>
 
         <el-card v-else class="empty-state">
@@ -242,12 +218,15 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import {
   getNotes, createNote, updateNote, deleteNote as deleteNoteAPI, getCourses,
   summarizeNote, optimizeNote, generateNoteTags, generateNoteMindmap, applyOptimizedContent
 } from '../api'
+
+const router = useRouter()
 
 const notes = ref([])
 const selectedNote = ref(null)
@@ -434,16 +413,56 @@ const handleGenerateMindmap = async () => {
   }
   try {
     aiLoading.value.mindmap = true
-    mindmapResult.value = await generateNoteMindmap(selectedNote.value.id, {
+    const result = await generateNoteMindmap(selectedNote.value.id, {
       map_type: 'hierarchy',
       max_depth: 3
     })
-    ElMessage.success('思维导图生成成功')
+
+    // 将思维导图数据保存到localStorage，然后跳转到思维导图工作室
+    if (result.map_data) {
+      const mindmapData = {
+        name: selectedNote.value.title || '笔记思维导图',
+        children: result.map_data.nodes.filter(n => n.parent === 'root').map(node =>
+          buildMindmapTree(node, result.map_data.nodes)
+        )
+      }
+
+      // 保存到localStorage供思维导图工作室使用
+      localStorage.setItem('mindmap_from_note', JSON.stringify({
+        data: mindmapData,
+        format: 'json',
+        source: 'note',
+        noteTitle: selectedNote.value.title
+      }))
+
+      ElMessage.success('思维导图已生成，正在跳转到思维导图工作室...')
+
+      // 跳转到思维导图工作室
+      setTimeout(() => {
+        router.push('/mindmap-studio')
+      }, 500)
+    }
   } catch (error) {
     ElMessage.error('生成思维导图失败')
   } finally {
     aiLoading.value.mindmap = false
   }
+}
+
+// 构建思维导图树结构
+const buildMindmapTree = (node, allNodes) => {
+  const children = allNodes.filter(n => n.parent === node.id)
+  const treeNode = {
+    name: node.label,
+    nodeType: 'normal',
+    collapsed: false
+  }
+
+  if (children.length > 0) {
+    treeNode.children = children.map(child => buildMindmapTree(child, allNodes))
+  }
+
+  return treeNode
 }
 
 const applyOptimized = async () => {

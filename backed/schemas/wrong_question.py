@@ -7,12 +7,20 @@ from datetime import datetime
 
 
 class WrongQuestionBookBase(BaseModel):
-    question_id: int = Field(..., description="题目ID")
+    question_id: Optional[int] = Field(None, description="题目ID（动态生成的题目为NULL）")
     note: Optional[str] = Field(None, description="笔记")
 
 
 class WrongQuestionBookCreate(WrongQuestionBookBase):
     wrong_answer: Optional[str] = Field(None, description="错误答案")
+    # 动态题目字段（当question_id为NULL时使用）
+    question_text: Optional[str] = Field(None, description="题目内容（动态生成）")
+    question_type: Optional[str] = Field(None, description="题型（动态生成）")
+    options: Optional[str] = Field(None, description="选项JSON（动态生成）")
+    correct_answer: Optional[str] = Field(None, description="正确答案（动态生成）")
+    explanation: Optional[str] = Field(None, description="解析（动态生成）")
+    course_id: Optional[int] = Field(None, description="课程ID")
+    chapter_id: Optional[int] = Field(None, description="章节ID")
 
 
 class WrongQuestionBookUpdate(BaseModel):

@@ -91,9 +91,9 @@
             <span class="menu-text">思维导图</span>
           </router-link>
 
-          <router-link to="/learning-progress" class="menu-item">
-            <el-icon class="menu-icon"><TrendCharts /></el-icon>
-            <span class="menu-text">我的学习</span>
+          <router-link to="/comic" class="menu-item">
+            <el-icon class="menu-icon"><PictureFilled /></el-icon>
+            <span class="menu-text">漫画生成</span>
           </router-link>
 
           <router-link to="/wrong-questions" class="menu-item">
@@ -106,9 +106,9 @@
             <span class="menu-text">学习笔记</span>
           </router-link>
 
-          <router-link to="/comic" class="menu-item">
-            <el-icon class="menu-icon"><PictureFilled /></el-icon>
-            <span class="menu-text">漫画生成</span>
+          <router-link to="/learning-progress" class="menu-item">
+            <el-icon class="menu-icon"><TrendCharts /></el-icon>
+            <span class="menu-text">我的学习</span>
           </router-link>
 
           <router-link to="/dashboard" class="menu-item">
