@@ -1181,7 +1181,7 @@ async def ai_chat_with_blocks(
 
                 # 验证和清理blocks
                 valid_blocks = []
-                for block in blocks:
+                for i, block in enumerate(blocks):
                     if isinstance(block, dict) and 'type' in block and 'content' in block:
                         valid_block = {
                             'id': f"block_{len(valid_blocks)}_{int(__import__('time').time()*1000)}",
@@ -1194,21 +1194,185 @@ async def ai_chat_with_blocks(
                         if block['type'] == 'code':
                             valid_block['language'] = block.get('language', '')
                         valid_blocks.append(valid_block)
+                        print(f"[AI生成内容块] 块{i+1}: {block['type']} - {block['content'][:50]}...")
 
-                return {
-                    "reply": f"已生成 {len(valid_blocks)} 个内容块，点击「应用到正文」按钮将内容添加到编辑器。",
-                    "blocks": valid_blocks,
-                    "can_apply": True
-                }
+                if len(valid_blocks) > 0:
+                    print(f"[AI生成内容块] 成功生成 {len(valid_blocks)} 个有效内容块")
+                    return {
+                        "reply": f"已生成 {len(valid_blocks)} 个内容块，点击「应用到正文」按钮将内容添加到编辑器。",
+                        "blocks": valid_blocks,
+                        "can_apply": True
+                    }
+                else:
+                    # 没有有效块，尝试兜底方案
+                    print(f"[AI生成内容块] 警告: 未提取到有效内容块，使用兜底方案")
+                    fallback_blocks = self._parse_text_to_blocks(response)
+                    if fallback_blocks:
+                        return {
+                            "reply": f"已生成 {len(fallback_blocks)} 个内容块（文本解析模式），点击「应用到正文」按钮将内容添加到编辑器。",
+                            "blocks": fallback_blocks,
+                            "can_apply": True
+                        }
+                    else:
+                        return {
+                            "reply": response,
+                            "blocks": [],
+                            "can_apply": False,
+                            "error": "未能提取到有效的内容块"
+                        }
 
             except json.JSONDecodeError as e:
-                # JSON解析失败，返回原始文本并尝试简单解析
+                # JSON解析失败，使用兜底方案
+                print(f"[AI生成内容块] JSON解析失败: {str(e)}")
+                print(f"[AI生成内容块] 尝试使用文本解析兜底方案")
+
+                fallback_blocks = self._parse_text_to_blocks(response)
+                if fallback_blocks:
+                    return {
+                        "reply": f"已生成 {len(fallback_blocks)} 个内容块（文本解析模式），点击「应用到正文」按钮将内容添加到编辑器。",
+                        "blocks": fallback_blocks,
+                        "can_apply": True
+                    }
+                else:
+                    return {
+                        "reply": response,
+                        "blocks": [],
+                        "can_apply": False,
+                        "error": f"内容格式解析失败: {str(e)}"
+                    }
+            except Exception as e:
+                # 其他异常
+                print(f"[AI生成内容块] 未知错误: {str(e)}")
+                import traceback
+                traceback.print_exc()
                 return {
                     "reply": response,
                     "blocks": [],
                     "can_apply": False,
-                    "error": f"内容格式解析失败: {str(e)}"
+                    "error": f"处理失败: {str(e)}"
                 }
+
+    def _parse_text_to_blocks(self, text: str) -> List[dict]:
+        """
+        兜底方案：将纯文本解析为内容块
+        支持Markdown格式的标题、段落、代码块等
+        """
+        import time
+        blocks = []
+        lines = text.strip().split('\n')
+        current_paragraph = []
+        in_code_block = False
+        code_content = []
+        code_language = ''
+
+        for line in lines:
+            # 代码块处理
+            if line.strip().startswith('```'):
+                if not in_code_block:
+                    # 开始代码块
+                    in_code_block = True
+                    code_language = line.strip()[3:].strip()
+                    code_content = []
+                    # 保存之前的段落
+                    if current_paragraph:
+                        blocks.append({
+                            'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                            'type': 'paragraph',
+                            'content': '\n'.join(current_paragraph).strip(),
+                            'citations': []
+                        })
+                        current_paragraph = []
+                else:
+                    # 结束代码块
+                    in_code_block = False
+                    if code_content:
+                        blocks.append({
+                            'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                            'type': 'code',
+                            'content': '\n'.join(code_content),
+                            'language': code_language,
+                            'citations': []
+                        })
+                    code_content = []
+                    code_language = ''
+                continue
+
+            if in_code_block:
+                code_content.append(line)
+                continue
+
+            # 标题处理
+            if line.strip().startswith('#'):
+                # 保存之前的段落
+                if current_paragraph:
+                    blocks.append({
+                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                        'type': 'paragraph',
+                        'content': '\n'.join(current_paragraph).strip(),
+                        'citations': []
+                    })
+                    current_paragraph = []
+
+                # 添加标题
+                level = len(line) - len(line.lstrip('#'))
+                level = min(max(level, 2), 4)  # 限制在2-4级
+                content = line.lstrip('#').strip()
+                if content:
+                    blocks.append({
+                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                        'type': 'heading',
+                        'level': level,
+                        'content': content,
+                        'citations': []
+                    })
+            # 引用处理
+            elif line.strip().startswith('>'):
+                # 保存之前的段落
+                if current_paragraph:
+                    blocks.append({
+                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                        'type': 'paragraph',
+                        'content': '\n'.join(current_paragraph).strip(),
+                        'citations': []
+                    })
+                    current_paragraph = []
+
+                content = line.lstrip('>').strip()
+                if content:
+                    blocks.append({
+                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                        'type': 'quote',
+                        'content': content,
+                        'citations': []
+                    })
+            # 列表处理
+            elif line.strip().startswith(('-', '*', '+')):
+                current_paragraph.append(line.strip())
+            # 空行处理
+            elif not line.strip():
+                if current_paragraph:
+                    blocks.append({
+                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                        'type': 'paragraph',
+                        'content': '\n'.join(current_paragraph).strip(),
+                        'citations': []
+                    })
+                    current_paragraph = []
+            # 普通段落
+            else:
+                current_paragraph.append(line)
+
+        # 处理最后的段落
+        if current_paragraph:
+            blocks.append({
+                'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                'type': 'paragraph',
+                'content': '\n'.join(current_paragraph).strip(),
+                'citations': []
+            })
+
+        print(f"[文本解析兜底] 解析出 {len(blocks)} 个内容块")
+        return blocks
         else:
             # 普通对话模式
             system_prompt = """你是一位专业的博客写作助手，帮助用户撰写高质量的技术博客。
