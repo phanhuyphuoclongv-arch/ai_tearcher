@@ -990,7 +990,7 @@ export function searchPapers(data) {
     url: '/papers/search',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，学术API响应较慢
   })
 }
 
@@ -1000,7 +1000,7 @@ export function findCitationsForClaim(data) {
     url: '/papers/find-citations',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，学术API响应较慢
   })
 }
 
@@ -1064,7 +1064,7 @@ export function analyzeParagraphs(data) {
     url: '/papers/workflow/analyze-paragraphs',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，AI分析需要较长时间
   })
 }
 
@@ -1076,7 +1076,7 @@ export function generateRewriteAction(data) {
     url: '/editor/action/rewrite',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，AI生成需要较长时间
   })
 }
 
@@ -1086,7 +1086,7 @@ export function generateExpandAction(data) {
     url: '/editor/action/expand',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，AI生成需要较长时间
   })
 }
 
@@ -1096,7 +1096,7 @@ export function generateCondenseAction(data) {
     url: '/editor/action/condense',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，AI生成需要较长时间
   })
 }
 
@@ -1106,7 +1106,7 @@ export function generateAcademicAction(data) {
     url: '/editor/action/academic',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，AI生成需要较长时间
   })
 }
 
@@ -1126,7 +1126,7 @@ export function generateChart(data) {
     url: '/editor/action/generate-chart',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，AI生成图表需要较长时间
   })
 }
 
@@ -1225,7 +1225,7 @@ export function getKnowledgeOnly(topic, courseId) {
     url: '/parallel-tutor/knowledge-only',
     method: 'post',
     params: { topic, course_id: courseId },
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，因为RAG检索+AI生成需要较长时间
   })
 }
 
@@ -1235,7 +1235,7 @@ export function getQuizOnly(topic, count, difficulty) {
     url: '/parallel-tutor/quiz-only',
     method: 'post',
     params: { topic, count, difficulty },
-    timeout: 60000
+    timeout: 120000  // 增加到120秒，因为AI生成题目需要较长时间
   })
 }
 
@@ -1245,7 +1245,7 @@ export function gradeAnswers(data) {
     url: '/parallel-tutor/grade',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 90000  // 增加到90秒，AI批改和生成解析需要时间
   })
 }
 
@@ -1255,7 +1255,7 @@ export function recommendSimilarQuestions(data) {
     url: '/parallel-tutor/recommend-similar',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 90000  // 增加到90秒，AI生成巩固题目需要时间
   })
 }
 
@@ -1265,8 +1265,9 @@ export function generateTutorSummary(data) {
     url: '/parallel-tutor/tutor-summary',
     method: 'post',
     data,
-    timeout: 60000
+    timeout: 90000  // 增加到90秒，AI生成教学总结需要时间
   })
 }
 
 
+// Force reload

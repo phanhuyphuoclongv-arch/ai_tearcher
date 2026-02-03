@@ -359,9 +359,23 @@ const handleSummarize = async (level) => {
       summary_level: level,
       format: 'bullet'
     })
-    ElMessage.success('摘要生成成功')
+
+    // 检查是否使用了降级方案
+    if (summaryResult.value.fallback) {
+      ElMessage.warning('摘要生成使用了降级方案，结果可能不够准确')
+    } else if (summaryResult.value.error) {
+      ElMessage.warning(`摘要生成部分成功: ${summaryResult.value.error}`)
+    } else {
+      ElMessage.success('摘要生成成功')
+    }
   } catch (error) {
-    ElMessage.error('生成摘要失败')
+    console.error('摘要生成失败:', error)
+    const errorMsg = error.response?.data?.detail || error.message || '生成摘要失败'
+    ElMessage.error({
+      message: `生成摘要失败: ${errorMsg}`,
+      duration: 5000,
+      showClose: true
+    })
   } finally {
     aiLoading.value.summarize = false
   }
@@ -379,9 +393,20 @@ const handleOptimize = async (type) => {
       target_style: 'academic',
       keep_original: true
     })
-    ElMessage.success('优化完成')
+
+    if (optimizeResult.value.error) {
+      ElMessage.warning(`优化部分成功: ${optimizeResult.value.error}`)
+    } else {
+      ElMessage.success('优化完成')
+    }
   } catch (error) {
-    ElMessage.error('优化失败')
+    console.error('优化失败:', error)
+    const errorMsg = error.response?.data?.detail || error.message || '优化失败'
+    ElMessage.error({
+      message: `优化失败: ${errorMsg}`,
+      duration: 5000,
+      showClose: true
+    })
   } finally {
     aiLoading.value.optimize = false
   }

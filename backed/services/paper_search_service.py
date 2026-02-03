@@ -155,7 +155,7 @@ class SemanticScholarClient:
                     f"{self.BASE_URL}/paper/search",
                     params=params,
                     headers=self.headers,
-                    timeout=aiohttp.ClientTimeout(total=15)
+                    timeout=aiohttp.ClientTimeout(total=30)  # 增加到30秒
                 ) as resp:
                     if resp.status != 200:
                         print(f"[SemanticScholar] Error: {resp.status}")
@@ -163,6 +163,9 @@ class SemanticScholarClient:
 
                     data = await resp.json()
                     return self._parse_results(data.get("data", []), query)
+        except asyncio.TimeoutError:
+            print(f"[SemanticScholar] Timeout after 30s")
+            return []
         except Exception as e:
             print(f"[SemanticScholar] Exception: {e}")
             return []
@@ -287,7 +290,7 @@ class OpenAlexClient:
                     f"{self.BASE_URL}/works",
                     params=params,
                     headers=self.headers,
-                    timeout=aiohttp.ClientTimeout(total=15)
+                    timeout=aiohttp.ClientTimeout(total=30)  # 增加到30秒
                 ) as resp:
                     if resp.status != 200:
                         print(f"[OpenAlex] Error: {resp.status}")
@@ -295,6 +298,9 @@ class OpenAlexClient:
 
                     data = await resp.json()
                     return self._parse_results(data.get("results", []), query)
+        except asyncio.TimeoutError:
+            print(f"[OpenAlex] Timeout after 30s")
+            return []
         except Exception as e:
             print(f"[OpenAlex] Exception: {e}")
             return []

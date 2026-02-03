@@ -63,3 +63,28 @@ backed/test_result.txt
 git_push.bat
 git_commit.bat
 start.bat
+start_services.bat
+
+# Backup files
+*.old.md
+README.old.md
+
+# Generated comics
+backed/static/comics/*.png
+
+# Vector database
+backed/vector_db/
+vector_db/
+
+# Uploads
+backed/uploads/
+uploads/
+
+# Evaluation results (keep structure, ignore data)
+backed/evaluation/results/*.csv
+backed/evaluation/results/*.json
+
+# Temporary files
+*.tmp
+*.temp
+nul

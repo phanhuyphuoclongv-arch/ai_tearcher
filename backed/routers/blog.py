@@ -1036,6 +1036,232 @@ async def ai_chat(
         raise HTTPException(status_code=500, detail=f"对话失败: {str(e)}")
 
 
+def _extract_blocks_from_response(response: str) -> List[dict]:
+    """
+    从AI响应中提取结构化内容块
+    支持多种JSON格式提取方式
+    """
+    import json
+    import re
+    import time
+
+    json_str = None
+    blocks_data = None
+
+    # 方法1: 尝试提取```json```代码块
+    json_match = re.search(r'```json\s*([\s\S]*?)\s*```', response, re.DOTALL)
+    if json_match:
+        try:
+            json_str = json_match.group(1).strip()
+            blocks_data = json.loads(json_str)
+            print(f"[JSON提取] 方法1成功: 提取到 {len(blocks_data.get('blocks', []))} 个块")
+        except json.JSONDecodeError:
+            pass
+
+    # 方法2: 尝试提取```代码块（不带json标记）
+    if not blocks_data:
+        json_match = re.search(r'```\s*([\s\S]*?)\s*```', response, re.DOTALL)
+        if json_match:
+            try:
+                potential_json = json_match.group(1).strip()
+                if potential_json.startswith('{'):
+                    blocks_data = json.loads(potential_json)
+                    print(f"[JSON提取] 方法2成功: 提取到 {len(blocks_data.get('blocks', []))} 个块")
+            except json.JSONDecodeError:
+                pass
+
+    # 方法3: 查找第一个{到最后一个}（处理嵌套）
+    if not blocks_data:
+        start_idx = response.find('{')
+        if start_idx != -1:
+            brace_count = 0
+            in_string = False
+            escape_next = False
+            end_idx = -1
+
+            for i, char in enumerate(response[start_idx:], start_idx):
+                if escape_next:
+                    escape_next = False
+                    continue
+                if char == '\\':
+                    escape_next = True
+                    continue
+                if char == '"' and not escape_next:
+                    in_string = not in_string
+                    continue
+                if in_string:
+                    continue
+                if char == '{':
+                    brace_count += 1
+                elif char == '}':
+                    brace_count -= 1
+                    if brace_count == 0:
+                        end_idx = i + 1
+                        break
+
+            if end_idx > start_idx:
+                try:
+                    json_str = response[start_idx:end_idx]
+                    blocks_data = json.loads(json_str)
+                    print(f"[JSON提取] 方法3成功: 提取到 {len(blocks_data.get('blocks', []))} 个块")
+                except json.JSONDecodeError:
+                    pass
+
+    # 方法4: 直接尝试解析整个响应
+    if not blocks_data:
+        try:
+            blocks_data = json.loads(response.strip())
+            print(f"[JSON提取] 方法4成功: 提取到 {len(blocks_data.get('blocks', []))} 个块")
+        except json.JSONDecodeError:
+            pass
+
+    if not blocks_data:
+        return []
+
+    # 验证和清理blocks
+    blocks = blocks_data.get('blocks', [])
+    valid_blocks = []
+
+    for block in blocks:
+        if isinstance(block, dict) and 'type' in block and 'content' in block:
+            valid_block = {
+                'id': f"block_{len(valid_blocks)}_{int(time.time()*1000)}",
+                'type': block['type'],
+                'content': block['content'],
+                'citations': []
+            }
+            if block['type'] == 'heading':
+                valid_block['level'] = block.get('level', 2)
+            if block['type'] == 'code':
+                valid_block['language'] = block.get('language', '')
+            valid_blocks.append(valid_block)
+
+    return valid_blocks
+
+
+def _parse_text_to_blocks(text: str) -> List[dict]:
+    """
+    兜底方案：将纯文本解析为内容块
+    支持Markdown格式的标题、段落、代码块等
+    """
+    import time
+    blocks = []
+    lines = text.strip().split('\n')
+    current_paragraph = []
+    in_code_block = False
+    code_content = []
+    code_language = ''
+
+    for line in lines:
+        # 代码块处理
+        if line.strip().startswith('```'):
+            if not in_code_block:
+                # 开始代码块
+                in_code_block = True
+                code_language = line.strip()[3:].strip()
+                code_content = []
+                # 保存之前的段落
+                if current_paragraph:
+                    blocks.append({
+                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                        'type': 'paragraph',
+                        'content': '\n'.join(current_paragraph).strip(),
+                        'citations': []
+                    })
+                    current_paragraph = []
+            else:
+                # 结束代码块
+                in_code_block = False
+                if code_content:
+                    blocks.append({
+                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                        'type': 'code',
+                        'content': '\n'.join(code_content),
+                        'language': code_language,
+                        'citations': []
+                    })
+                code_content = []
+                code_language = ''
+            continue
+
+        if in_code_block:
+            code_content.append(line)
+            continue
+
+        # 标题处理
+        if line.strip().startswith('#'):
+            # 保存之前的段落
+            if current_paragraph:
+                blocks.append({
+                    'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                    'type': 'paragraph',
+                    'content': '\n'.join(current_paragraph).strip(),
+                    'citations': []
+                })
+                current_paragraph = []
+
+            # 添加标题
+            level = len(line) - len(line.lstrip('#'))
+            level = min(max(level, 2), 4)  # 限制在2-4级
+            content = line.lstrip('#').strip()
+            if content:
+                blocks.append({
+                    'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                    'type': 'heading',
+                    'level': level,
+                    'content': content,
+                    'citations': []
+                })
+        # 引用处理
+        elif line.strip().startswith('>'):
+            # 保存之前的段落
+            if current_paragraph:
+                blocks.append({
+                    'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                    'type': 'paragraph',
+                    'content': '\n'.join(current_paragraph).strip(),
+                    'citations': []
+                })
+                current_paragraph = []
+
+            content = line.lstrip('>').strip()
+            if content:
+                blocks.append({
+                    'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                    'type': 'quote',
+                    'content': content,
+                    'citations': []
+                })
+        # 列表处理
+        elif line.strip().startswith(('-', '*', '+')):
+            current_paragraph.append(line.strip())
+        # 空行处理
+        elif not line.strip():
+            if current_paragraph:
+                blocks.append({
+                    'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+                    'type': 'paragraph',
+                    'content': '\n'.join(current_paragraph).strip(),
+                    'citations': []
+                })
+                current_paragraph = []
+        # 普通段落
+        else:
+            current_paragraph.append(line)
+
+    # 处理最后的段落
+    if current_paragraph:
+        blocks.append({
+            'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
+            'type': 'paragraph',
+            'content': '\n'.join(current_paragraph).strip(),
+            'citations': []
+        })
+
+    print(f"[文本解析兜底] 解析出 {len(blocks)} 个内容块")
+    return blocks
+
+
 @router.post("/ai-chat-with-blocks", summary="博客AI对话（支持生成结构化内容块）")
 async def ai_chat_with_blocks(
     message: str = Body(...),
@@ -1063,8 +1289,117 @@ async def ai_chat_with_blocks(
         ai_service = AIService()
 
         if generate_blocks:
-            # 生成结构化内容块的系统提示
-            system_prompt = """你是一位专业的博客写作助手。用户会给你一个写作任务，你需要生成结构化的文章内容。
+            # 检查是否是大纲生成请求（分块生成策略）
+            is_outline_request = "大纲" in message and ("逐章节" in message or "章节" in message)
+
+            if is_outline_request:
+                # 分块生成策略：解析大纲，逐章节生成
+                print(f"[分块生成] 检测到大纲生成请求，启用分块生成策略")
+
+                # 提取大纲章节
+                import re
+                chapters = []
+                lines = message.split('\n')
+                for line in lines:
+                    # 匹配 "- 1. 章节标题" 或 "1. 章节标题" 格式
+                    match = re.match(r'^[-\s]*(\d+\.?\d*)\s+(.+)$', line.strip())
+                    if match and not line.strip().startswith('-'):
+                        chapter_num = match.group(1)
+                        chapter_title = match.group(2).strip()
+                        # 只提取主章节（如 1. 2. 3.），不包括子章节（如 1.1 1.2）
+                        if '.' not in chapter_num or chapter_num.endswith('.'):
+                            chapters.append({
+                                'num': chapter_num.rstrip('.'),
+                                'title': chapter_title
+                            })
+
+                print(f"[分块生成] 提取到 {len(chapters)} 个主章节")
+                for ch in chapters:
+                    print(f"  - {ch['num']}. {ch['title']}")
+
+                # 逐章节生成内容
+                all_blocks = []
+
+                for i, chapter in enumerate(chapters):
+                    print(f"\n[分块生成] 正在生成第 {i+1}/{len(chapters)} 章: {chapter['title']}")
+
+                    # 为每个章节构建生成提示
+                    chapter_prompt = f"""请为以下章节生成详细的内容：
+
+章节: {chapter['num']}. {chapter['title']}
+
+要求：
+1. 生成该章节的完整内容，包括：
+   - 章节标题（二级标题）
+   - 详细的解释和说明（多个段落）
+   - 代码示例（如适用）
+   - 实际应用场景
+2. 内容要专业、详细、有深度
+3. 严格按照JSON格式返回
+
+返回格式（纯JSON，不要用```包裹）：
+{{
+  "blocks": [
+    {{"type": "heading", "level": 2, "content": "{chapter['num']}. {chapter['title']}"}},
+    {{"type": "paragraph", "content": "详细内容..."}},
+    {{"type": "code", "content": "代码示例", "language": "python"}},
+    {{"type": "paragraph", "content": "更多内容..."}}
+  ]
+}}"""
+
+                    if brief:
+                        audience_map = {'beginner': '初学者', 'intermediate': '有一定基础的读者', 'expert': '专家'}
+                        tone_map = {'formal': '正式学术', 'casual': '轻松友好', 'tutorial': '教程式'}
+                        chapter_prompt += f"\n\n写作风格：{tone_map.get(brief.get('tone', 'tutorial'), '教程式')}"
+                        chapter_prompt += f"\n目标受众：{audience_map.get(brief.get('audience', 'intermediate'), '进阶读者')}"
+
+                    # 调用AI生成该章节内容
+                    try:
+                        chapter_response, _ = ai_service.chat(
+                            chapter_prompt,
+                            system_prompt="你是一位专业的技术写作专家。请严格按照JSON格式返回内容块，不要添加任何解释。"
+                        )
+
+                        # 解析该章节的JSON
+                        chapter_blocks = _extract_blocks_from_response(chapter_response)
+
+                        if chapter_blocks:
+                            print(f"[分块生成] 第 {i+1} 章生成成功，获得 {len(chapter_blocks)} 个内容块")
+                            all_blocks.extend(chapter_blocks)
+                        else:
+                            print(f"[分块生成] 第 {i+1} 章解析失败，使用兜底方案")
+                            fallback_blocks = _parse_text_to_blocks(chapter_response)
+                            all_blocks.extend(fallback_blocks)
+
+                    except Exception as e:
+                        print(f"[分块生成] 第 {i+1} 章生成失败: {str(e)}")
+                        # 添加错误提示块
+                        all_blocks.append({
+                            'id': f"block_{len(all_blocks)}_{int(__import__('time').time()*1000)}",
+                            'type': 'paragraph',
+                            'content': f"⚠️ 第 {chapter['num']} 章生成失败，请重试",
+                            'citations': []
+                        })
+
+                print(f"\n[分块生成] 完成！总共生成 {len(all_blocks)} 个内容块")
+
+                if len(all_blocks) > 0:
+                    return {
+                        "reply": f"已生成 {len(chapters)} 个章节，共 {len(all_blocks)} 个内容块。点击「应用到正文」按钮将内容添加到编辑器。",
+                        "blocks": all_blocks,
+                        "can_apply": True
+                    }
+                else:
+                    return {
+                        "reply": "内容生成失败，请重试",
+                        "blocks": [],
+                        "can_apply": False,
+                        "error": "未能生成有效内容"
+                    }
+
+            else:
+                # 原有的单次生成策略（用于简短内容）
+                system_prompt = """你是一位专业的博客写作助手。用户会给你一个写作任务，你需要生成结构化的文章内容。
 
 【重要】你必须严格按照以下JSON格式返回，不要添加任何解释性文字，只返回纯JSON：
 
@@ -1094,107 +1429,26 @@ async def ai_chat_with_blocks(
 4. 内容要专业、详细、有深度
 5. 结构清晰，层次分明"""
 
-            # 构建提示
-            prompt = f"请根据以下要求生成文章内容块：\n\n{message}"
-            if brief:
-                audience_map = {'beginner': '初学者', 'intermediate': '有一定基础的读者', 'expert': '专家'}
-                tone_map = {'formal': '正式学术', 'casual': '轻松友好', 'tutorial': '教程式'}
-                prompt += f"\n\n写作要求：\n- 目标受众：{audience_map.get(brief.get('audience', 'intermediate'), '进阶读者')}"
-                prompt += f"\n- 语气风格：{tone_map.get(brief.get('tone', 'tutorial'), '教程式')}"
-                prompt += f"\n- 目标字数：约{brief.get('wordCount', 2000)}字"
+                # 构建提示
+                prompt = f"请根据以下要求生成文章内容块：\n\n{message}"
+                if brief:
+                    audience_map = {'beginner': '初学者', 'intermediate': '有一定基础的读者', 'expert': '专家'}
+                    tone_map = {'formal': '正式学术', 'casual': '轻松友好', 'tutorial': '教程式'}
+                    prompt += f"\n\n写作要求：\n- 目标受众：{audience_map.get(brief.get('audience', 'intermediate'), '进阶读者')}"
+                    prompt += f"\n- 语气风格：{tone_map.get(brief.get('tone', 'tutorial'), '教程式')}"
+                    prompt += f"\n- 目标字数：约{brief.get('wordCount', 2000)}字"
 
-            if context:
-                prompt += f"\n\n当前文章上下文（供参考）：\n{context[:1500]}"
+                if context:
+                    prompt += f"\n\n当前文章上下文（供参考）：\n{context[:1500]}"
 
-            response, _ = ai_service.chat(prompt, system_prompt=system_prompt)
+                response, _ = ai_service.chat(prompt, system_prompt=system_prompt)
 
-            # 解析JSON响应 - 增强版
-            print(f"[AI生成内容块] 原始响应长度: {len(response)}")
-            print(f"[AI生成内容块] 响应前500字符: {response[:500]}")
+                # 使用统一的JSON提取函数
+                print(f"[AI生成内容块] 原始响应长度: {len(response)}")
+                print(f"[AI生成内容块] 响应前500字符: {response[:500]}")
+                print(f"[AI生成内容块] 响应后100字符: {response[-100:]}")
 
-            try:
-                # 多种方式尝试提取JSON
-                json_str = None
-                blocks_data = None
-
-                # 方法1: 尝试提取```json```代码块
-                json_match = re.search(r'```json\s*([\s\S]*?)\s*```', response)
-                if json_match:
-                    json_str = json_match.group(1).strip()
-                    print(f"[AI生成内容块] 方法1: 从```json```代码块提取")
-
-                # 方法2: 尝试提取```代码块（不带json标记）
-                if not json_str:
-                    json_match = re.search(r'```\s*([\s\S]*?)\s*```', response)
-                    if json_match:
-                        potential_json = json_match.group(1).strip()
-                        if potential_json.startswith('{'):
-                            json_str = potential_json
-                            print(f"[AI生成内容块] 方法2: 从```代码块提取")
-
-                # 方法3: 查找第一个{到最后一个}（处理嵌套）
-                if not json_str:
-                    start_idx = response.find('{')
-                    if start_idx != -1:
-                        brace_count = 0
-                        in_string = False
-                        escape_next = False
-                        end_idx = -1
-
-                        for i, char in enumerate(response[start_idx:], start_idx):
-                            if escape_next:
-                                escape_next = False
-                                continue
-                            if char == '\\':
-                                escape_next = True
-                                continue
-                            if char == '"' and not escape_next:
-                                in_string = not in_string
-                                continue
-                            if in_string:
-                                continue
-                            if char == '{':
-                                brace_count += 1
-                            elif char == '}':
-                                brace_count -= 1
-                                if brace_count == 0:
-                                    end_idx = i + 1
-                                    break
-
-                        if end_idx > start_idx:
-                            json_str = response[start_idx:end_idx]
-                            print(f"[AI生成内容块] 方法3: 括号匹配提取")
-
-                # 方法4: 直接尝试解析整个响应
-                if not json_str:
-                    json_str = response.strip()
-                    print(f"[AI生成内容块] 方法4: 直接解析整个响应")
-
-                # 尝试解析JSON
-                if json_str:
-                    print(f"[AI生成内容块] 尝试解析JSON，长度: {len(json_str)}")
-                    blocks_data = json.loads(json_str)
-                    print(f"[AI生成内容块] JSON解析成功")
-
-                blocks = blocks_data.get('blocks', []) if blocks_data else []
-                print(f"[AI生成内容块] 提取到 {len(blocks)} 个内容块")
-
-                # 验证和清理blocks
-                valid_blocks = []
-                for i, block in enumerate(blocks):
-                    if isinstance(block, dict) and 'type' in block and 'content' in block:
-                        valid_block = {
-                            'id': f"block_{len(valid_blocks)}_{int(__import__('time').time()*1000)}",
-                            'type': block['type'],
-                            'content': block['content'],
-                            'citations': []
-                        }
-                        if block['type'] == 'heading':
-                            valid_block['level'] = block.get('level', 2)
-                        if block['type'] == 'code':
-                            valid_block['language'] = block.get('language', '')
-                        valid_blocks.append(valid_block)
-                        print(f"[AI生成内容块] 块{i+1}: {block['type']} - {block['content'][:50]}...")
+                valid_blocks = _extract_blocks_from_response(response)
 
                 if len(valid_blocks) > 0:
                     print(f"[AI生成内容块] 成功生成 {len(valid_blocks)} 个有效内容块")
@@ -1206,7 +1460,7 @@ async def ai_chat_with_blocks(
                 else:
                     # 没有有效块，尝试兜底方案
                     print(f"[AI生成内容块] 警告: 未提取到有效内容块，使用兜底方案")
-                    fallback_blocks = self._parse_text_to_blocks(response)
+                    fallback_blocks = _parse_text_to_blocks(response)
                     if fallback_blocks:
                         return {
                             "reply": f"已生成 {len(fallback_blocks)} 个内容块（文本解析模式），点击「应用到正文」按钮将内容添加到编辑器。",
@@ -1221,158 +1475,6 @@ async def ai_chat_with_blocks(
                             "error": "未能提取到有效的内容块"
                         }
 
-            except json.JSONDecodeError as e:
-                # JSON解析失败，使用兜底方案
-                print(f"[AI生成内容块] JSON解析失败: {str(e)}")
-                print(f"[AI生成内容块] 尝试使用文本解析兜底方案")
-
-                fallback_blocks = self._parse_text_to_blocks(response)
-                if fallback_blocks:
-                    return {
-                        "reply": f"已生成 {len(fallback_blocks)} 个内容块（文本解析模式），点击「应用到正文」按钮将内容添加到编辑器。",
-                        "blocks": fallback_blocks,
-                        "can_apply": True
-                    }
-                else:
-                    return {
-                        "reply": response,
-                        "blocks": [],
-                        "can_apply": False,
-                        "error": f"内容格式解析失败: {str(e)}"
-                    }
-            except Exception as e:
-                # 其他异常
-                print(f"[AI生成内容块] 未知错误: {str(e)}")
-                import traceback
-                traceback.print_exc()
-                return {
-                    "reply": response,
-                    "blocks": [],
-                    "can_apply": False,
-                    "error": f"处理失败: {str(e)}"
-                }
-
-    def _parse_text_to_blocks(self, text: str) -> List[dict]:
-        """
-        兜底方案：将纯文本解析为内容块
-        支持Markdown格式的标题、段落、代码块等
-        """
-        import time
-        blocks = []
-        lines = text.strip().split('\n')
-        current_paragraph = []
-        in_code_block = False
-        code_content = []
-        code_language = ''
-
-        for line in lines:
-            # 代码块处理
-            if line.strip().startswith('```'):
-                if not in_code_block:
-                    # 开始代码块
-                    in_code_block = True
-                    code_language = line.strip()[3:].strip()
-                    code_content = []
-                    # 保存之前的段落
-                    if current_paragraph:
-                        blocks.append({
-                            'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
-                            'type': 'paragraph',
-                            'content': '\n'.join(current_paragraph).strip(),
-                            'citations': []
-                        })
-                        current_paragraph = []
-                else:
-                    # 结束代码块
-                    in_code_block = False
-                    if code_content:
-                        blocks.append({
-                            'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
-                            'type': 'code',
-                            'content': '\n'.join(code_content),
-                            'language': code_language,
-                            'citations': []
-                        })
-                    code_content = []
-                    code_language = ''
-                continue
-
-            if in_code_block:
-                code_content.append(line)
-                continue
-
-            # 标题处理
-            if line.strip().startswith('#'):
-                # 保存之前的段落
-                if current_paragraph:
-                    blocks.append({
-                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
-                        'type': 'paragraph',
-                        'content': '\n'.join(current_paragraph).strip(),
-                        'citations': []
-                    })
-                    current_paragraph = []
-
-                # 添加标题
-                level = len(line) - len(line.lstrip('#'))
-                level = min(max(level, 2), 4)  # 限制在2-4级
-                content = line.lstrip('#').strip()
-                if content:
-                    blocks.append({
-                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
-                        'type': 'heading',
-                        'level': level,
-                        'content': content,
-                        'citations': []
-                    })
-            # 引用处理
-            elif line.strip().startswith('>'):
-                # 保存之前的段落
-                if current_paragraph:
-                    blocks.append({
-                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
-                        'type': 'paragraph',
-                        'content': '\n'.join(current_paragraph).strip(),
-                        'citations': []
-                    })
-                    current_paragraph = []
-
-                content = line.lstrip('>').strip()
-                if content:
-                    blocks.append({
-                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
-                        'type': 'quote',
-                        'content': content,
-                        'citations': []
-                    })
-            # 列表处理
-            elif line.strip().startswith(('-', '*', '+')):
-                current_paragraph.append(line.strip())
-            # 空行处理
-            elif not line.strip():
-                if current_paragraph:
-                    blocks.append({
-                        'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
-                        'type': 'paragraph',
-                        'content': '\n'.join(current_paragraph).strip(),
-                        'citations': []
-                    })
-                    current_paragraph = []
-            # 普通段落
-            else:
-                current_paragraph.append(line)
-
-        # 处理最后的段落
-        if current_paragraph:
-            blocks.append({
-                'id': f"block_{len(blocks)}_{int(time.time()*1000)}",
-                'type': 'paragraph',
-                'content': '\n'.join(current_paragraph).strip(),
-                'citations': []
-            })
-
-        print(f"[文本解析兜底] 解析出 {len(blocks)} 个内容块")
-        return blocks
         else:
             # 普通对话模式
             system_prompt = """你是一位专业的博客写作助手，帮助用户撰写高质量的技术博客。

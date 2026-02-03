@@ -427,56 +427,27 @@ async def generate_panel_image(
     # 获取当前风格的角色名字
     characters = style_characters.get(style.value, style_config.get('characters', ''))
 
-    # 质量增强词
+    # 精简的质量增强词（减少冗余）
     quality_enhancers = [
         "masterpiece",
         "best quality",
-        "high resolution",
-        "professional manga illustration",
+        "professional illustration",
         "clean lines",
-        "vibrant colors",
-        "perfect composition",
-        "detailed artwork",
-        "anime style",
-        "2D cel shading"
+        "vibrant colors"
     ]
 
-    # 漫画特征增强
-    manga_style_enhancers = [
-        "manga panel",
-        "comic book style",
-        "expressive characters",
-        "dynamic angle",
-        "clear visual storytelling",
-        "engaging scene",
-        "atmospheric lighting"
-    ]
+    # 构建优化的图像生成prompt（精简版，避免超长）
+    # 限制 scene_description 长度，避免 prompt 过长
+    max_scene_length = 200
+    truncated_scene = scene_description[:max_scene_length] if len(scene_description) > max_scene_length else scene_description
 
-    # 构建优化的图像生成prompt
-    visual_prompt = f"""{style_config['style_prompt']}
+    visual_prompt = f"""{style_config['style_prompt']}, {', '.join(quality_enhancers)}
 
-Main Characters: {characters}
+Characters: {characters}
 
-Scene Description: {scene_description}
+Scene: {truncated_scene}
 
-Style Enhancers: {', '.join(quality_enhancers)}
-
-Manga Style: {', '.join(manga_style_enhancers)}
-
-Composition Rules:
-- Characters should be the main focus
-- Clear visual representation of the educational concept
-- Engaging and interesting composition
-- Professional manga artwork quality
-- No text, speech bubbles, or watermarks in the image
-- Pure illustration style
-
-Technical Requirements:
-- Sharp clean lines
-- Rich saturated colors
-- Perfect lighting and shading
-- High detail character expressions
-- Authentic manga aesthetic"""
+Requirements: manga panel, expressive characters, no text or watermarks, pure illustration"""
 
     # 优先使用豆包 Seedream 4.0
     if DOUBAO_API_KEY and DOUBAO_ENDPOINT_ID:

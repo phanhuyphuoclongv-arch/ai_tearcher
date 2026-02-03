@@ -108,17 +108,30 @@ async def summarize_note(
         raise HTTPException(status_code=404, detail="笔记不存在")
 
     ai_service = get_note_ai_service(db)
-    result = await ai_service.generate_summary(
-        content=note.content,
-        summary_level=request.summary_level,
-        format_type=request.format
-    )
 
-    # 保存摘要到数据库
-    note.summary = result.get("summary", "")
-    db.commit()
+    try:
+        # 生成摘要
+        result = await ai_service.generate_summary(
+            content=note.content,
+            summary_level=request.summary_level,
+            format_type=request.format
+        )
 
-    return result
+        # 使用事务保存摘要到数据库
+        try:
+            note.summary = result.get("summary", "")
+            db.commit()
+        except Exception as db_error:
+            db.rollback()
+            # 摘要生成成功但保存失败，仍返回结果但添加警告
+            result["warning"] = "摘要生成成功，但保存到数据库失败"
+            result["db_error"] = str(db_error)
+
+        return result
+    except Exception as e:
+        # 确保数据库回滚
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"生成摘要失败: {str(e)}")
 
 
 @router.post("/{note_id}/optimize", summary="AI优化润色笔记")

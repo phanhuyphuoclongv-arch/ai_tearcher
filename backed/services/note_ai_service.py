@@ -38,6 +38,26 @@ class NoteAIService:
         Returns:
             {summary, key_points, keywords, reading_time}
         """
+        # 验证内容不为空
+        if not content or not content.strip():
+            return {
+                "summary": "笔记内容为空，无法生成摘要",
+                "key_points": ["请先添加笔记内容"],
+                "keywords": [],
+                "reading_time": "0分钟",
+                "error": "empty_content"
+            }
+
+        # 验证内容长度（至少10个字符）
+        if len(content.strip()) < 10:
+            return {
+                "summary": "笔记内容过短，建议至少输入10个字符以上的内容",
+                "key_points": ["内容过短，无法提取有效信息"],
+                "keywords": [],
+                "reading_time": "少于1分钟",
+                "error": "content_too_short"
+            }
+
         # 根据摘要级别设置字数
         word_limits = {
             "brief": 50,
@@ -79,27 +99,42 @@ class NoteAIService:
 4. 提取5-8个关键词
 5. 估算阅读原文所需时间
 
-请用JSON格式输出：
+【重要】你必须严格按照以下JSON格式输出，不要添加任何其他文字说明：
 {{
     "summary": "摘要内容",
     "key_points": ["关键点1", "关键点2", "关键点3"],
     "keywords": ["关键词1", "关键词2", "关键词3"],
     "reading_time": "约X分钟"
-}}"""
+}}
+
+只输出JSON，不要输出其他任何内容。"""
 
         try:
-            response, _ = self.ai_service.chat(prompt)
+            # 使用异步方法调用AI服务
+            response, _ = await self.ai_service.chat_async(prompt)
             response = normalize_llm_output(response)
-            result = json.loads(self._clean_json(response))
+            logger.info(f"AI原始响应(前500字符): {response[:500]}")
+
+            # 清理并解析JSON
+            cleaned_json = self._clean_json(response)
+            logger.info(f"清理后JSON(前500字符): {cleaned_json[:500]}")
+
+            result = json.loads(cleaned_json)
+            logger.info(f"摘要生成成功: {result.get('summary', '')[:100]}...")
             return result
+        except json.JSONDecodeError as e:
+            logger.error(f"JSON解析失败: {e}, 原始响应: {response[:500]}")
+            # 尝试从文本中提取关键信息
+            return self._fallback_summary(content, word_limit, response)
         except Exception as e:
-            logger.error(f"生成摘要失败: {e}")
+            logger.error(f"生成摘要失败: {e}", exc_info=True)
             # 返回默认值
             return {
                 "summary": content[:word_limit] + "...",
-                "key_points": ["内容摘要生成失败"],
+                "key_points": ["内容摘要生成失败，请重试"],
                 "keywords": [],
-                "reading_time": f"约{len(content) // 500 + 1}分钟"
+                "reading_time": f"约{len(content) // 500 + 1}分钟",
+                "error": str(e)
             }
 
     async def optimize_note(
@@ -160,8 +195,10 @@ class NoteAIService:
 }}"""
 
         try:
-            response, _ = self.ai_service.chat(prompt)
+            response, _ = await self.ai_service.chat_async(prompt)
             response = normalize_llm_output(response)
+            logger.info(f"优化笔记AI响应(前500字符): {response[:500]}")
+
             result = json.loads(self._clean_json(response))
 
             if keep_original:
@@ -169,12 +206,13 @@ class NoteAIService:
 
             return result
         except Exception as e:
-            logger.error(f"优化笔记失败: {e}")
+            logger.error(f"优化笔记失败: {e}", exc_info=True)
             return {
                 "original": content if keep_original else None,
                 "optimized": content,
                 "changes": [],
-                "suggestions": ["优化失败，请重试"]
+                "suggestions": ["优化失败，请重试"],
+                "error": str(e)
             }
 
     async def generate_tags(
@@ -227,7 +265,7 @@ class NoteAIService:
 }}"""
 
         try:
-            response, _ = self.ai_service.chat(prompt)
+            response, _ = await self.ai_service.chat_async(prompt)
             response = normalize_llm_output(response)
             logger.info(f"AI原始响应: {response[:500]}")  # 记录前500字符
             cleaned = self._clean_json(response)
@@ -240,7 +278,8 @@ class NoteAIService:
             return {
                 "tags": [],
                 "knowledge_points": [],
-                "suggested_courses": []
+                "suggested_courses": [],
+                "error": str(e)
             }
 
     async def generate_mindmap(
@@ -297,8 +336,10 @@ class NoteAIService:
 }}"""
 
         try:
-            response, _ = self.ai_service.chat(prompt)
+            response, _ = await self.ai_service.chat_async(prompt)
             response = normalize_llm_output(response)
+            logger.info(f"思维导图AI响应(前500字符): {response[:500]}")
+
             result = json.loads(self._clean_json(response))
             return {
                 "map_data": {
@@ -308,13 +349,14 @@ class NoteAIService:
                 "summary": result.get("summary", "")
             }
         except Exception as e:
-            logger.error(f"生成思维导图失败: {e}")
+            logger.error(f"生成思维导图失败: {e}", exc_info=True)
             return {
                 "map_data": {
                     "nodes": [{"id": "root", "label": root_label, "level": 0}],
                     "edges": []
                 },
-                "summary": "生成失败"
+                "summary": "生成失败",
+                "error": str(e)
             }
 
     def _split_content(self, content: str, max_chars: int = 3000) -> List[str]:
@@ -343,10 +385,40 @@ class NoteAIService:
         """对单个块生成摘要"""
         prompt = f"请用{word_limit}字左右概括以下内容的要点：\n\n{chunk}"
         try:
-            response, _ = self.ai_service.chat(prompt)
+            response, _ = await self.ai_service.chat_async(prompt)
             return normalize_llm_output(response)
-        except:
+        except Exception as e:
+            logger.warning(f"块摘要生成失败: {e}")
             return chunk[:word_limit]
+
+    def _fallback_summary(self, content: str, word_limit: int, ai_response: str = "") -> Dict[str, Any]:
+        """
+        降级处理：当JSON解析失败时，尝试从AI响应中提取信息
+        """
+        logger.info("使用降级方案生成摘要")
+
+        # 尝试从AI响应中提取文本内容
+        summary_text = ai_response if ai_response else content[:word_limit]
+
+        # 简单的关键词提取（基于词频）
+        import re
+        words = re.findall(r'[\u4e00-\u9fa5]+', content)
+        word_freq = {}
+        for word in words:
+            if len(word) >= 2:  # 只统计2字以上的词
+                word_freq[word] = word_freq.get(word, 0) + 1
+
+        # 取前5个高频词作为关键词
+        keywords = sorted(word_freq.items(), key=lambda x: x[1], reverse=True)[:5]
+        keywords = [word for word, _ in keywords]
+
+        return {
+            "summary": summary_text[:word_limit] + "...",
+            "key_points": ["AI响应格式异常，已使用降级方案"],
+            "keywords": keywords,
+            "reading_time": f"约{len(content) // 500 + 1}分钟",
+            "fallback": True
+        }
 
     def _clean_json(self, content: str) -> str:
         """清理JSON响应，提取第一个完整的JSON对象"""

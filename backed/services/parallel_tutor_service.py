@@ -77,7 +77,7 @@ class ParallelTutorService:
         self.db = db
         self.ai_service = AIService()
         self.rag_service = get_enhanced_rag_service(db)
-        self.timeout = 60  # 超时时间（秒）
+        self.timeout = 90  # 超时时间（秒），增加到90秒以适应RAG检索+AI生成
 
     async def orchestrate(
         self,
@@ -328,12 +328,12 @@ class ParallelTutorService:
     ) -> KnowledgeResult:
         """调用知识Agent（含RAG）"""
         try:
-            # 1. RAG检索
+            # 1. RAG检索（优化参数以减少延迟）
             rag_result = await self.rag_service.query(
                 question=f"请详细讲解{topic}",
                 course_id=course_id,
-                use_rerank=True,
-                top_k=5
+                use_rerank=False,  # 禁用rerank以加快速度，并行教学场景下速度优先
+                top_k=3  # 减少检索数量从5到3，加快检索速度
             )
 
             # 2. 构建知识讲解Prompt

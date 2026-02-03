@@ -1757,7 +1757,7 @@ const toneBlockIndex = ref(-1)
 const agentTab = ref('assistant')
 const aiLoading = ref('')
 const aiMessages = ref([])
-const generateBlocksMode = ref(false)  // 生成内容块模式
+const generateBlocksMode = ref(true)  // 生成内容块模式（默认开启）
 const aiChatInput = ref('')
 const aiChatLoading = ref(false)
 
@@ -1903,7 +1903,7 @@ const saveEditorState = () => {
       currentBlog: currentBlog.value,
       contentBlocks: contentBlocks.value,
       citedSources: citedSources.value,
-      outline: outline.value,
+      outline: outlineData.value,
       aiMessages: aiMessages.value.slice(-20), // 只保存最近20条AI消息
       timestamp: Date.now()
     }
@@ -1940,7 +1940,7 @@ const restoreEditorState = () => {
       citedSources.value = editorState.citedSources
     }
     if (editorState.outline) {
-      outline.value = editorState.outline
+      outlineData.value = editorState.outline
     }
     if (editorState.aiMessages) {
       aiMessages.value = editorState.aiMessages
@@ -4728,6 +4728,10 @@ const createBlogFromBrief = async () => {
     }
 
     showBriefDialog.value = false
+
+    // 清空AI对话历史
+    aiMessages.value = []
+
     addTimelineStep('Orchestrator', '创建博客', '博客创建完成', 'completed')
     saveVersion('创建博客')
     ElMessage.success('博客创建成功，开始写作吧！')

@@ -367,6 +367,41 @@ class EnhancedRAGService:
         self.injection_detector = PromptInjectionDetector()
         self.fallback_retriever = DBChunkFallbackRetriever(db)  # 添加兜底检索器
 
+    def retrieve(
+        self,
+        query: str,
+        course_id: Optional[int] = None,
+        chapter_id: Optional[int] = None,
+        top_k: int = 5
+    ) -> List[Citation]:
+        """
+        检索相关文档片段并返回引用列表（同步方法）
+        用于其他服务调用，只返回citations而不生成完整答案
+        """
+        try:
+            # 使用兜底检索器
+            ranked_chunks_with_scores = self.fallback_retriever.retrieve(query, top_k=top_k, course_id=course_id)
+
+            # 转换为Citation对象
+            citations = []
+            for chunk, score in ranked_chunks_with_scores:
+                snippet = self.fallback_retriever.snippet(chunk.content, self.fallback_retriever.tokenize(query))
+                citation = Citation(
+                    doc_id=chunk.document_id if hasattr(chunk, 'document_id') else 0,
+                    source=chunk.source if hasattr(chunk, 'source') else "unknown",
+                    page=chunk.page_number if hasattr(chunk, 'page_number') else None,
+                    chunk_id=chunk.id,
+                    snippet=snippet,
+                    score=score,
+                    section_title=chunk.section_title if hasattr(chunk, 'section_title') else None
+                )
+                citations.append(citation)
+
+            return citations
+        except Exception as e:
+            print(f"[EnhancedRAGService.retrieve] Error: {e}")
+            return []
+
     async def query(
         self,
         question: str,
@@ -482,4 +517,5 @@ def get_enhanced_rag_service(db: Session) -> EnhancedRAGService:
     """获取增强RAG服务实例"""
     from services.ai_service import ai_service
     return EnhancedRAGService(db, ai_service)
+# trigger reload
 # trigger reload
